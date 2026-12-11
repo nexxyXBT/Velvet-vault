@@ -1,110 +1,31 @@
-# FHEVM Hardhat Template
+# Velvet Vault
 
-A Hardhat-based template for developing Fully Homomorphic Encryption (FHE) enabled Solidity smart contracts using the
-FHEVM protocol by Zama.
+![Network](https://img.shields.io/badge/Network-Ethereum%20Sepolia-3c3c3d?style=flat-square)
+![Encryption](https://img.shields.io/badge/FHE-Zama%20FHEVM-ffd208?style=flat-square)
+![Frontend](https://img.shields.io/badge/Frontend-React%20%2B%20TypeScript%20%2B%20Vite-646cff?style=flat-square)
+![Hosting](https://img.shields.io/badge/Deploy-Vercel%20(COOP%2FCOEP)-000000?style=flat-square)
 
-## Quick Start
+**Velvet Vault** is a confidential 5x5 grid game on **Ethereum Sepolia** powered by **Zama FHEVM**. Trap placements remain encrypted onchain as homomorphic ciphertext handles while players pick tiles, request KMS public decryption proofs, climb multipliers, cash out, and decrypt the full board mask after a round ends for provable fairness.
 
-For detailed instructions see:
-[FHEVM Hardhat Quick Start Tutorial](https://docs.zama.ai/protocol/solidity-guides/getting-started/quick-start-tutorial)
+## Gameplay & Difficulty Tiers
+- **5x5 Grid:** 25 tiles (`#1`–`#25`), tracked onchain with `revealedMask` and `safeCount`.
+- **Multipliers:** Calculated in basis points (`10000 bps = 1.00x`) with per-player `highScoreBps`.
 
-### Prerequisites
+| Tier | Trap Density | Step Multiplier | Playstyle |
+| :--- | :--- | :--- | :--- |
+| **Sweet** | `12.5%` | `1.12x` / tile | Lower variance, longer streaks |
+| **Bold** | `25.0%` | `1.30x` / tile | Balanced risk and reward |
+| **Wild** | `50.0%` | `1.94x` / tile | High-stakes multiplier jumps |
 
-- **Node.js**: Version 20 or higher
-- **npm or yarn/pnpm**: Package manager
+## FHEVM & KMS Lifecycle
+1. `startGame(difficulty)` — Initializes an encrypted 5x5 `boardHandle` on Ethereum Sepolia.
+2. `pickTile(gameId, tileIndex)` — Locks `pendingTile` and produces `pendingResultHandle`.
+3. `publicDecrypt([handle])` — `@zama-fhe/relayer-sdk/web` returns `clearValue` and `decryptionProof`.
+4. `resolvePick(gameId, isTrap, decryptionProof)` — Verifies the KMS proof onchain and updates game state.
+5. **Post-Round Audit** — Decrypts `boardHandle` once a round ends (`Cashed Out` or `Busted`) to reveal all 25 tiles.
 
-### Installation
-
-1. **Install dependencies**
-
-   ```bash
-   npm install
-   ```
-
-2. **Set up environment variables**
-
-   ```bash
-   npx hardhat vars set MNEMONIC
-
-   # Set your Infura API key for network access
-   npx hardhat vars set INFURA_API_KEY
-
-   # Optional: Set Etherscan API key for contract verification
-   npx hardhat vars set ETHERSCAN_API_KEY
-   ```
-
-3. **Compile and test**
-
-   ```bash
-   npm run compile
-   npm run test
-   ```
-
-4. **Deploy to local network**
-
-   ```bash
-   # Start a local FHEVM-ready node
-   npx hardhat node
-   # Deploy to local network
-   npx hardhat deploy --network localhost
-   ```
-
-5. **Deploy to Sepolia Testnet**
-
-   ```bash
-   # Deploy to Sepolia
-   npx hardhat deploy --network sepolia
-   # Verify contract on Etherscan
-   npx hardhat verify --network sepolia <CONTRACT_ADDRESS>
-   ```
-
-6. **Test on Sepolia Testnet**
-
-   ```bash
-   # Once deployed, you can run a simple test on Sepolia.
-   npx hardhat test --network sepolia
-   ```
-
-## 📁 Project Structure
-
-```
-fhevm-hardhat-template/
-├── contracts/           # Smart contract source files
-│   └── FHECounter.sol   # Example FHE counter contract
-├── deploy/              # Deployment scripts
-├── tasks/               # Hardhat custom tasks
-├── test/                # Test files
-├── hardhat.config.ts    # Hardhat configuration
-└── package.json         # Dependencies and scripts
-```
-
-## 📜 Available Scripts
-
-| Script             | Description              |
-| ------------------ | ------------------------ |
-| `npm run compile`  | Compile all contracts    |
-| `npm run test`     | Run all tests            |
-| `npm run coverage` | Generate coverage report |
-| `npm run lint`     | Run linting checks       |
-| `npm run clean`    | Clean build artifacts    |
-
-## 📚 Documentation
-
-- [FHEVM Documentation](https://docs.zama.ai/fhevm)
-- [FHEVM Hardhat Setup Guide](https://docs.zama.ai/protocol/solidity-guides/getting-started/setup)
-- [FHEVM Testing Guide](https://docs.zama.ai/protocol/solidity-guides/development-guide/hardhat/write_test)
-- [FHEVM Hardhat Plugin](https://docs.zama.ai/protocol/solidity-guides/development-guide/hardhat)
-
-## 📄 License
-
-This project is licensed under the BSD-3-Clause-Clear License. See the [LICENSE](LICENSE) file for details.
-
-## 🆘 Support
-
-- **GitHub Issues**: [Report bugs or request features](https://github.com/zama-ai/fhevm/issues)
-- **Documentation**: [FHEVM Docs](https://docs.zama.ai)
-- **Community**: [Zama Discord](https://discord.gg/zama)
-
----
-
-**Built with ❤️ by the Zama team**
+## Tech Stack & Deploy
+- **Contracts:** Solidity + Zama FHEVM (Hardhat)
+- **Frontend:** React, TypeScript, Vite, Ethers.js v6, `@zama-fhe/relayer-sdk`, `lucide-react`
+- **Headers:** `COOP: same-origin` and `COEP: require-corp` in `frontend/vercel.json` and `frontend/vite.config.ts`
+- **Vercel:** Import `nexxyXBT/Velvet-vault`, set **Root Directory** to `frontend`, and deploy. Open the live `https://*.vercel.app` URL in a Web3 wallet browser (like Zerion) on **Ethereum Sepolia**.
