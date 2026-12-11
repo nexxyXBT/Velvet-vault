@@ -2,6 +2,7 @@
 
 ![Network](https://img.shields.io/badge/Network-Ethereum%20Sepolia-3c3c3d?style=flat-square)
 ![Encryption](https://img.shields.io/badge/FHE-Zama%20FHEVM-ffd208?style=flat-square)
+![Contracts](https://img.shields.io/badge/Contracts-Solidity-363636?style=flat-square)
 ![Frontend](https://img.shields.io/badge/Frontend-React%20%2B%20TypeScript%20%2B%20Vite-646cff?style=flat-square)
 ![Hosting](https://img.shields.io/badge/Deploy-Vercel%20(COOP%2FCOEP)-000000?style=flat-square)
 
