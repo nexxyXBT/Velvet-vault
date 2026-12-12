@@ -61,6 +61,15 @@ function friendlyError(err: any, fallback: string): string {
 
 const GAS_BUFFER = ethers.parseEther("0.0004");
 
+
+function formatCompactEth(wei: bigint): string {
+  const num = Number(ethers.formatEther(wei));
+  if (!Number.isFinite(num) || num <= 0) return "0";
+  if (num >= 1) return num.toFixed(4).replace(/\.?0+$/, "");
+  if (num >= 0.001) return num.toFixed(5).replace(/\.?0+$/, "");
+  return num.toFixed(6).replace(/\.?0+$/, "");
+}
+
 export default function App() {
   const { ready, authenticated, user, login, logout, exportWallet } = usePrivy();
   const { wallets } = useWallets();
@@ -86,6 +95,9 @@ export default function App() {
   const [optimisticBusted, setOptimisticBusted] = useState<boolean>(false);
   const [busyMask, setBusyMask] = useState<number>(0);
   const [buttonTask, setButtonTask] = useState<string | null>(null);
+  const [isDealing, setIsDealing] = useState(false);
+  const [extractDisplayEth, setExtractDisplayEth] = useState("0.0000");
+  const prevTaskRef = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [showRules, setShowRules] = useState(false);
@@ -630,6 +642,40 @@ export default function App() {
   const activeTier = DIFFICULTIES[game && isRoundLive ? game.difficulty : difficulty];
   const accountLabel =
     user?.email?.address ?? user?.google?.email ?? "Velvet Account";
+  useEffect(() => {
+    const prev = prevTaskRef.current;
+    prevTaskRef.current = buttonTask;
+    if (prev === "Opening Vault..." && buttonTask === null && isRoundLive) {
+      setIsDealing(true);
+      const t = window.setTimeout(() => setIsDealing(false), 1280);
+      return () => window.clearTimeout(t);
+    }
+  }, [buttonTask, isRoundLive]);
+
+  useEffect(() => {
+    if (buttonTask !== "Cashing Out...") {
+      setExtractDisplayEth("0.0000");
+      return;
+    }
+    const target = Number(ethers.formatEther(currentPayoutWei));
+    if (!Number.isFinite(target) || target <= 0) {
+      setExtractDisplayEth("0.0000");
+      return;
+    }
+    const start = performance.now();
+    const duration = 1350;
+    let raf = 0;
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      const val = target * eased;
+      setExtractDisplayEth(val >= 0.001 ? val.toFixed(5) : val.toFixed(6));
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [buttonTask, currentPayoutWei]);
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -797,7 +843,7 @@ export default function App() {
             >
               {buttonTask ??
                 (effectiveSafeCount >= MIN_SAFE_CASHOUT
-                  ? `Cash Out ${formatEthShort(currentPayoutWei)} ETH (${formatMultiplier(multiplierBps)})`
+                  ? `Cash Out ${formatCompactEth(currentPayoutWei)} ETH (${formatMultiplier(multiplierBps)})`
                   : "Pick & Unlock a Vault to Cash Out")}
             </button>
           ) : (
@@ -863,14 +909,21 @@ export default function App() {
             <div className="live-strip">
               {busyMask !== 0 ? (
                 <div className="live-cracking">
-                  <span className="crack-dot" />
-                  <span>
-                    {stageStep === 0
-                      ? "Picking vault lock..."
-                      : stageStep === 1
-                        ? "Decrypting FHE proof..."
-                        : "Revealing chamber..."}
-                  </span>
+                  <div className="crack-top">
+                    <span className="crack-dot" />
+                    <span>
+                      {stageStep === 0
+                        ? "1/3 Locking vaults..."
+                        : stageStep === 1
+                          ? "2/3 Decrypting FHE proof..."
+                          : "3/3 Verifying onchain..."}
+                    </span>
+                  </div>
+                  <div className="crack-steps" aria-hidden="true">
+                    <span className={stageStep >= 0 ? "is-on" : ""} />
+                    <span className={stageStep >= 1 ? "is-on" : ""} />
+                    <span className={stageStep >= 2 ? "is-on" : ""} />
+                  </div>
                 </div>
               ) : (
                 <div className="live-mult-flow">
@@ -902,13 +955,14 @@ export default function App() {
           )}
 
           <div className="vault-grid-wrap">
-          <div className={`vault-grid ${buttonTask === "Opening Vault..." ? "is-shuffling" : ""}`}>
+          <div className={`vault-grid ${buttonTask === "Opening Vault..." ? "is-shuffling" : ""} ${isDealing ? "is-dealing" : ""} ${buttonTask === "Cashing Out..." ? "is-extracting" : ""}`}>
             {Array.from({ length: 25 }, (_, i) => {
               const status = getTileStatus(i);
               const tileDisabled =
                 !isRoundLive ||
                 isPendingOnchain ||
                 isBusy ||
+                isDealing ||
                 (status !== "locked" && status !== "selected");
               return (
                 <VaultTile
@@ -923,34 +977,60 @@ export default function App() {
             })}
           </div>
 
-          {(buttonTask === "Opening Vault..." || buttonTask === "Cashing Out...") && (
-            <div className={`vault-stage-overlay ${buttonTask === "Cashing Out..." ? "is-cashout" : ""}`}>
-              <div className="stage-scan" />
-              <div className="stage-dial">
-                <svg viewBox="0 0 64 64" width="54" height="54" fill="none">
-                  <circle cx="32" cy="32" r="27" stroke="currentColor" strokeOpacity="0.24" strokeWidth="3" />
-                  <circle cx="32" cy="32" r="27" stroke="currentColor" strokeWidth="3.5" strokeDasharray="48 122" strokeLinecap="round" className="stage-ring-spin" />
-                  <circle cx="32" cy="32" r="16" stroke="currentColor" strokeOpacity="0.4" strokeWidth="2" strokeDasharray="16 14" className="stage-ring-rev" />
-                  <circle cx="32" cy="32" r="5" fill="currentColor" />
-                </svg>
-              </div>
-              <div className="stage-title">
-                {buttonTask === "Cashing Out..." ? "Extracting Payout" : "Preparing Vault"}
-              </div>
-              <div className="stage-sub">
-                {buttonTask === "Cashing Out..."
-                  ? stageStep === 0
-                    ? "Locking in multiplier..."
-                    : stageStep === 1
-                      ? "Settling payout onchain..."
-                      : "Finalizing transfer..."
-                  : stageStep === 0
+          {buttonTask === "Opening Vault..." && (
+            <div className="vault-shuffle-hud" role="status" aria-live="polite">
+              <div className="shuffle-hud-pill">
+                <span className="crack-dot" />
+                <span className="shuffle-hud-title">
+                  {stageStep === 0
                     ? "Encrypting 25 chambers..."
                     : stageStep === 1
                       ? "Shuffling FHE mine layout..."
                       : "Sealing vault on Sepolia..."}
+                </span>
               </div>
               <div className="stage-bar"><span /></div>
+            </div>
+          )}
+
+          {buttonTask === "Cashing Out..." && (
+            <div className="vault-extract-overlay" role="status" aria-live="polite">
+              <svg className="extract-beams" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                {Array.from({ length: 25 }, (_, i) => {
+                  if (getTileStatus(i) !== "safe") return null;
+                  const x = (i % 5) * 20 + 10;
+                  const y = Math.floor(i / 5) * 20 + 10;
+                  return (
+                    <g key={i}>
+                      <line x1={x} y1={y} x2={50} y2={50} className="extract-beam-glow" />
+                      <line
+                        x1={x}
+                        y1={y}
+                        x2={50}
+                        y2={50}
+                        className="extract-beam-core"
+                        style={{ animationDelay: `${(i % 5) * 0.12}s` }}
+                      />
+                    </g>
+                  );
+                })}
+              </svg>
+              <div className="extract-core">
+                <div className="extract-rings" aria-hidden="true">
+                  <span className="extract-ring r1" />
+                  <span className="extract-ring r2" />
+                </div>
+                <div className="extract-kicker">EXTRACTING PAYOUT</div>
+                <div className="extract-amount">{extractDisplayEth} ETH</div>
+                <div className="extract-sub">
+                  {stageStep === 0
+                    ? "Locking in multiplier..."
+                    : stageStep === 1
+                      ? "Settling payout onchain..."
+                      : "Finalizing transfer..."}
+                </div>
+                <div className="stage-bar"><span /></div>
+              </div>
             </div>
           )}
           {winPopup && (
@@ -986,16 +1066,20 @@ export default function App() {
                 disabled={isBusy}
                 onClick={() => submitPickMask(indicesToMask(selectedTiles))}
               >
-                Unlock {selectedTiles.length} Vault{selectedTiles.length > 1 ? "s" : ""}
+                {isBusy
+                  ? `Unlocking ${selectedTiles.length} Vault${selectedTiles.length > 1 ? "s" : ""}...`
+                  : `Unlock ${selectedTiles.length} Vault${selectedTiles.length > 1 ? "s" : ""}`}
               </button>
-              <button
-                type="button"
-                className="btn-pill"
-                disabled={isBusy}
-                onClick={() => setSelectedTiles([])}
-              >
-                Clear
-              </button>
+              {!isBusy && (
+                <button
+                  type="button"
+                  className="btn-pill"
+                  disabled={isBusy}
+                  onClick={() => setSelectedTiles([])}
+                >
+                  Clear
+                </button>
+              )}
             </div>
           )}
 
