@@ -661,7 +661,7 @@ export default function App() {
               Sign In to Play
             </button>
           ) : !playerAddress ? (
-            <button type="button" className="btn-primary" onClick={() => createWallet().catch((e: any) => setError(friendlyError(e, "Could not create wallet.")))}>Setup Account Wallet</button>
+            <button type="button" className="btn-primary" onClick={() => createWallet().catch((e: any) => setError(String(e?.message || e || "Could not create wallet.")))}>Setup Account Wallet</button>
           ) : isPendingOnchain ? (
             <button
               type="button"
