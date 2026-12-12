@@ -203,3 +203,18 @@
   line-height: 1;
   text-transform: uppercase;
 }
+
+.loader-mascot-img {
+  width: 78px;
+  height: 78px;
+  object-fit: contain;
+  position: relative;
+  z-index: 2;
+  filter: drop-shadow(0 0 14px rgba(236, 47, 132, 0.55));
+  animation: vvMascotFloat 2.2s ease-in-out infinite;
+}
+
+@keyframes vvMascotFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}

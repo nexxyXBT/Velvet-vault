@@ -7,6 +7,36 @@ interface VaultGateProps {
   children: ReactNode;
 }
 
+function BrandLockup() {
+  return (
+    <div className="vv-brand">
+      <svg
+        className="vv-logo-mark"
+        width="30"
+        height="30"
+        viewBox="0 0 40 40"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="vvGatePinkHex" x1="6" y1="4" x2="34" y2="36" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FF5CA8" />
+            <stop offset="55%" stopColor="#EC2F84" />
+            <stop offset="100%" stopColor="#B8145E" />
+          </linearGradient>
+        </defs>
+        <path d="M20 2.5L35 11.2V28.8L20 37.5L5 28.8V11.2L20 2.5Z" fill="url(#vvGatePinkHex)" />
+        <path d="M20 2.5L35 11.2L20 20L5 11.2L20 2.5Z" fill="#FF9ED0" fillOpacity="0.24" />
+        <path d="M35 11.2V28.8L20 37.5V20L35 11.2Z" fill="#5C062D" fillOpacity="0.22" />
+        <path d="M10.5 13.5H15.3L20 22.4L24.7 13.5H29.5L20 30.2L10.5 13.5Z" fill="#0D070C" />
+        <path d="M20 10.2L23.2 13.5L20 16.8L16.8 13.5L20 10.2Z" fill="#0D070C" />
+      </svg>
+      <span className="vv-wordmark">VELVET VAULT</span>
+    </div>
+  );
+}
+
 export function VaultGate({ children }: VaultGateProps) {
   const { ready, authenticated, login } = usePrivy();
   const { wallets, ready: walletsReady } = useWallets();
@@ -22,7 +52,6 @@ export function VaultGate({ children }: VaultGateProps) {
   const embeddedWallet = wallets.find((w) => w.walletClientType === "privy");
   const hasEmbedded = Boolean(embeddedWallet?.address);
 
-  // Reset gate when user logs out
   useEffect(() => {
     if (!authenticated) {
       setEntered(false);
@@ -33,7 +62,6 @@ export function VaultGate({ children }: VaultGateProps) {
     }
   }, [authenticated]);
 
-  // Provision Privy embedded wallet if needed
   useEffect(() => {
     if (!ready || !authenticated || !walletsReady) return;
     if (hasEmbedded) {
@@ -47,7 +75,6 @@ export function VaultGate({ children }: VaultGateProps) {
     }
   }, [ready, authenticated, walletsReady, hasEmbedded, createWallet]);
 
-  // Run real TFHE + Sepolia initialization on the loading screen
   useEffect(() => {
     if (!authenticated || entered) return;
     let cancelled = false;
@@ -93,7 +120,6 @@ export function VaultGate({ children }: VaultGateProps) {
     };
   }, [authenticated, entered]);
 
-  // Smooth progress calculation
   useEffect(() => {
     if (!authenticated || entered) return;
     const target =
@@ -104,15 +130,14 @@ export function VaultGate({ children }: VaultGateProps) {
   if (!ready) {
     return (
       <div className="gate-shell">
-        <div className="gate-card">
+        <div className="gate-card loader-card">
           <div className="gate-brand">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M3 5L9.5 19L12 13.5L14.5 19L21 5" stroke="#FF6AA6" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M7.5 5L12 14.5L16.5 5" stroke="#E83B7F" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <h1>Velvet Vault</h1>
+            <BrandLockup />
           </div>
-          <p className="gate-sub">Connecting...</p>
+          <div className="loader-dial-wrap">
+            <div className="loader-ring" />
+            <img src="/assets/mascot.webp" alt="" className="loader-mascot-img" draggable={false} />
+          </div>
         </div>
       </div>
     );
@@ -123,13 +148,9 @@ export function VaultGate({ children }: VaultGateProps) {
       <div className="gate-shell">
         <div className="gate-card">
           <div className="gate-brand">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M3 5L9.5 19L12 13.5L14.5 19L21 5" stroke="#FF6AA6" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M7.5 5L12 14.5L16.5 5" stroke="#E83B7F" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <h1>Velvet Vault</h1>
+            <BrandLockup />
           </div>
-          <p className="gate-kicker">Confidential 5×5 Vault · Powered by Zama FHEVM</p>
+          <p className="gate-kicker">Confidential 5×5 Vault</p>
 
           <div className="gate-vault-frame">
             <img src="/assets/vault-locked.jpg" alt="Velvet Vault" className="gate-vault-img" />
@@ -138,17 +159,13 @@ export function VaultGate({ children }: VaultGateProps) {
           <div className="gate-copy">
             <h2>ENTER THE VAULT</h2>
             <p className="gate-sub">
-              Sign in with Privy to unlock your built-in Sepolia wallet and play with zero popups.
+              Sign in to unlock your vault and play with zero popups.
             </p>
           </div>
 
           <button type="button" className="btn-primary gate-cta" onClick={() => login()}>
-            Continue with Privy
+            Continue
           </button>
-
-          <div className="gate-footer">
-            Secured by Privy · Embedded Sepolia Wallet
-          </div>
         </div>
       </div>
     );
@@ -158,11 +175,11 @@ export function VaultGate({ children }: VaultGateProps) {
     return (
       <div className="gate-shell">
         <div className="gate-card loader-card">
-          <h2 className="loader-title">INITIALIZING VAULT...</h2>
+          <h2 className="loader-title">ENTERING VAULT...</h2>
 
           <div className="loader-dial-wrap">
             <div className="loader-ring" />
-            <img src="/assets/vault-locked.jpg" alt="" className="loader-core-img" />
+            <img src="/assets/mascot.webp" alt="" className="loader-mascot-img" draggable={false} />
           </div>
 
           <div className="loader-bar-row">
@@ -171,21 +188,6 @@ export function VaultGate({ children }: VaultGateProps) {
             </div>
             <span className="loader-pct">{progress}%</span>
           </div>
-
-          <ul className="loader-steps">
-            <li className={walletOk ? "done" : "active"}>
-              <span className="step-dot" />
-              Unlocking Privy embedded wallet...
-            </li>
-            <li className={fheOk ? "done" : "active"}>
-              <span className="step-dot" />
-              Pre-warming TFHE WASM decryption...
-            </li>
-            <li className={rpcOk ? "done" : "active"}>
-              <span className="step-dot" />
-              Connecting to Zama FHEVM Sepolia...
-            </li>
-          </ul>
         </div>
       </div>
     );
