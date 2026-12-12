@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LiveStats } from "./components/LiveStats";
 import { ethers } from "ethers";
 import {
   useCreateWallet,
@@ -90,7 +89,6 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
 
   const [showRules, setShowRules] = useState(false);
-  const [showStats, setShowStats] = useState(false);
   const [winPopup, setWinPopup] = useState<{ mult: string; payout: string } | null>(null);
   const [nextMultiplierBps, setNextMultiplierBps] = useState<bigint>(0n);
   const [fxState, setFxState] = useState<"idle" | "win" | "bust">("idle");
@@ -1019,13 +1017,7 @@ export default function App() {
             >
               Fairness Proof ↗
             </a>
-          
-            <span>·</span>
-            <button type="button" className="foot-stats-btn" onClick={() => setShowStats((v) => !v)}>
-              Live Stats
-            </button>
           </div>
-          {showStats && <LiveStats runs={recentRuns} onClose={() => setShowStats(false)} />}
         </section>
       </main>
 
