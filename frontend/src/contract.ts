@@ -1,10 +1,11 @@
 import { ethers } from "ethers";
 
-export const CONTRACT_ADDRESS = "0x5c527BC1d57E730BA9b1b058d00e5C96B565E105";
+export const CONTRACT_ADDRESS = "0xd5Ee0ACAD1018fAD133317a895E9f18A7BA29ddA";
 export const SEPOLIA_CHAIN_ID = 11155111;
 export const SEPOLIA_RPC = "https://ethereum-sepolia-rpc.publicnode.com";
 export const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
 export const MIN_BET_ETH = 0.0001;
+export const MIN_SAFE_CASHOUT = 2;
 
 export const VELVET_VAULT_ABI = [
   "function startGame(uint8 difficulty) external payable returns (uint256 gameId)",
@@ -21,9 +22,10 @@ export const VELVET_VAULT_ABI = [
 export const VELVET_VAULT_IFACE = new ethers.Interface(VELVET_VAULT_ABI);
 
 export const DIFFICULTIES = [
-  { id: 0, name: "Sweet", trapRate: "12.5%", step: "1.12x", desc: "Low risk · smooth climb" },
-  { id: 1, name: "Bold", trapRate: "25%", step: "1.30x", desc: "Balanced · sharp payouts" },
-  { id: 2, name: "Wild", trapRate: "50%", step: "1.94x", desc: "High stakes · double-or-bust" },
+  { id: 0, name: "Bold", trapRate: "25%", step: "1.30x", desc: "Balanced · ~6 traps" },
+  { id: 1, name: "Spicy", trapRate: "37.5%", step: "1.56x", desc: "Sharp climb · ~9 traps" },
+  { id: 2, name: "Wild", trapRate: "50%", step: "1.94x", desc: "Coinflip · ~12 traps" },
+  { id: 3, name: "Breaker", trapRate: "75%", step: "3.88x", desc: "Extreme · ~19 traps" },
 ] as const;
 
 export const GameStatus = {

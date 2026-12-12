@@ -1329,3 +1329,8 @@ button:disabled { opacity: 0.48; cursor: not-allowed; }
   0% { transform: scale(0.75); opacity: 0.55; }
   100% { transform: scale(1.2); opacity: 1; }
 }
+
+/* V3 4-Tier 2x2 Grid */
+.tier-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}

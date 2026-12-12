@@ -11,6 +11,7 @@ import {
   DIFFICULTIES,
   ETHERSCAN_BASE,
   MIN_BET_ETH,
+  MIN_SAFE_CASHOUT,
   SEPOLIA_CHAIN_ID,
   VELVET_VAULT_IFACE,
   type GameState,
@@ -533,7 +534,7 @@ export default function App() {
   };
 
   const handleCashOut = async () => {
-    if (!game || !playerAddress || isBusy || !isRoundLive || effectiveSafeCount === 0) return;
+    if (!game || !playerAddress || isBusy || !isRoundLive || effectiveSafeCount < MIN_SAFE_CASHOUT) return;
     setError(null);
     setButtonTask("Cashing Out...");
     try {
@@ -780,13 +781,15 @@ export default function App() {
             <button
               type="button"
               className="btn-cashout"
-              disabled={isBusy || effectiveSafeCount === 0}
+              disabled={isBusy || effectiveSafeCount < MIN_SAFE_CASHOUT}
               onClick={handleCashOut}
             >
               {buttonTask ??
-                (effectiveSafeCount > 0
+                (effectiveSafeCount >= MIN_SAFE_CASHOUT
                   ? `Cash Out ${formatEthShort(currentPayoutWei)} ETH (${formatMultiplier(multiplierBps)})`
-                  : "Pick a Vault")}
+                  : effectiveSafeCount === 1
+                    ? "Clear 1 More Vault to Cash Out"
+                    : "Clear 2 Vaults to Cash Out")}
             </button>
           ) : (
             <button
