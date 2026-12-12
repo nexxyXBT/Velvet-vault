@@ -986,27 +986,6 @@ export default function App() {
             </div>
           )}
 
-          
-          <div className="mult-ladder" aria-label="Multiplier ladder">
-            {(() => {
-              const stepFactor = parseFloat(activeTier.step) || 1.3;
-              const startHit = Math.max(1, effectiveSafeCount);
-              const targetHit = effectiveSafeCount + selectedTiles.length;
-              return Array.from({ length: 5 }, (_, idx) => {
-                const hit = startHit + idx;
-                const estMult = Math.pow(stepFactor, hit);
-                const isCurrent = isRoundLive && hit === effectiveSafeCount && selectedTiles.length === 0;
-                const isTarget = isRoundLive && selectedTiles.length > 0 && hit === targetHit;
-                return (
-                  <div key={hit} className={`ladder-step ${isCurrent ? "is-current" : ""} ${isTarget ? "is-target" : ""}`}>
-                    <span className="ladder-mult">{estMult.toFixed(2)}x</span>
-                    <span className="ladder-hit">{hit} {hit === 1 ? "Hit" : "Hits"}</span>
-                  </div>
-                );
-              });
-            })()}
-          </div>
-
           <div className="board-foot">
             <span>{game ? `Round #${game.gameId.toString()}` : "Velvet Vault"}</span>
             <span>·</span>
