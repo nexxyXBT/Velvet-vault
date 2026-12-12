@@ -150,18 +150,6 @@ export function VaultGate({ children }: VaultGateProps) {
             Continue with Privy
           </button>
 
-          <div className="gate-methods">
-            <button type="button" className="gate-method-btn" onClick={() => login()}>
-              Email
-            </button>
-            <button type="button" className="gate-method-btn" onClick={() => login()}>
-              Google
-            </button>
-            <button type="button" className="gate-method-btn" onClick={() => login()}>
-              Passkey
-            </button>
-          </div>
-
           <div className="gate-footer">
             Secured by Privy · Embedded Sepolia Wallet
           </div>
