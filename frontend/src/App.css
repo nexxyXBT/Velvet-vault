@@ -182,3 +182,24 @@
     border-right-color: var(--border);
   }
 }
+
+.vv-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.vv-logo-mark {
+  filter: drop-shadow(0 0 10px rgba(236, 47, 132, 0.45));
+  flex-shrink: 0;
+}
+
+.vv-wordmark {
+  font-family: "Montserrat", "Space Grotesk", system-ui, sans-serif;
+  font-weight: 900;
+  font-size: 1.08rem;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  line-height: 1;
+  text-transform: uppercase;
+}

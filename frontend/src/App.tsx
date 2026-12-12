@@ -653,12 +653,30 @@ export default function App() {
           </button>
         )}
 
-        <div className="brand">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M3 5L9.5 19L12 13.5L14.5 19L21 5" stroke="#FF6AA6" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M7.5 5L12 14.5L16.5 5" stroke="#E83B7F" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        <div className="vv-brand">
+          <svg
+            className="vv-logo-mark"
+            width="30"
+            height="30"
+            viewBox="0 0 40 40"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="vvPinkHex" x1="6" y1="4" x2="34" y2="36" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#FF5CA8" />
+                <stop offset="55%" stopColor="#EC2F84" />
+                <stop offset="100%" stopColor="#B8145E" />
+              </linearGradient>
+            </defs>
+            <path d="M20 2.5L35 11.2V28.8L20 37.5L5 28.8V11.2L20 2.5Z" fill="url(#vvPinkHex)" />
+            <path d="M20 2.5L35 11.2L20 20L5 11.2L20 2.5Z" fill="#FF9ED0" fillOpacity="0.24" />
+            <path d="M35 11.2V28.8L20 37.5V20L35 11.2Z" fill="#5C062D" fillOpacity="0.22" />
+            <path d="M10.5 13.5H15.3L20 22.4L24.7 13.5H29.5L20 30.2L10.5 13.5Z" fill="#0D070C" />
+            <path d="M20 10.2L23.2 13.5L20 16.8L16.8 13.5L20 10.2Z" fill="#0D070C" />
           </svg>
-          <h1>Velvet Vault</h1>
+          <span className="vv-wordmark">VELVET VAULT</span>
         </div>
 
         <div className="topbar-actions">
