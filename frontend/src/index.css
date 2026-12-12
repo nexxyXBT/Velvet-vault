@@ -1334,3 +1334,18 @@ button:disabled { opacity: 0.48; cursor: not-allowed; }
 .tier-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
 }
+
+/* VV Polish Pack */
+.vv-brand{display:inline-flex;align-items:center;gap:10px}
+.vv-logo-mark{filter:drop-shadow(0 0 10px rgba(236,47,132,.45));flex-shrink:0}
+.vv-wordmark{font-family:"Montserrat","Space Grotesk",system-ui,sans-serif;font-weight:900;font-size:1.08rem;letter-spacing:.08em;color:#fff;line-height:1;text-transform:uppercase}
+.tile-face.fairness-dim{opacity:.3;filter:saturate(.5);transition:opacity .25s ease}
+.win-popup-backdrop{position:absolute;inset:0;z-index:25;display:flex;align-items:center;justify-content:center;background:rgba(10,4,9,.52);backdrop-filter:blur(4px);border-radius:14px;cursor:pointer}
+.win-popup-card{background:rgba(17,8,16,.94);border:1.5px solid #ff4da6;box-shadow:0 0 28px rgba(236,47,132,.45),inset 0 0 18px rgba(255,77,166,.14);border-radius:16px;padding:20px 28px;text-align:center;cursor:default;animation:vvWinPop .28s cubic-bezier(.22,1,.36,1)}
+.win-popup-kicker{font-size:.68rem;letter-spacing:.14em;color:#ff9ed0;font-weight:700;margin-bottom:4px}
+.win-popup-mult{font-family:"Montserrat",system-ui,sans-serif;font-size:2.15rem;font-weight:900;color:#2ee59d;line-height:1.1;text-shadow:0 0 16px rgba(46,229,157,.45)}
+.win-popup-payout{margin-top:6px;font-size:1rem;font-weight:700;color:#fff}
+.win-share-btn{margin-top:14px;width:100%;padding:9px 16px;border-radius:10px;border:1px solid rgba(255,106,166,.55);background:linear-gradient(135deg,#ff4da6,#b8145e);color:#fff;font-weight:800;font-size:.82rem;letter-spacing:.04em;cursor:pointer}
+.win-popup-hint{margin-top:10px;font-size:.68rem;color:rgba(255,255,255,.45);cursor:pointer}
+@keyframes vvWinPop{from{opacity:0;transform:scale(.86)}to{opacity:1;transform:scale(1)}}
+@media(max-width:768px){.vv-wordmark{font-size:.94rem;letter-spacing:.06em}.vv-logo-mark{width:26px;height:26px}.vault-grid{gap:6px}.win-popup-card{padding:16px 22px;max-width:86%}.win-popup-mult{font-size:1.85rem}}

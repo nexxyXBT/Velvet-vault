@@ -125,22 +125,37 @@ if (typeof window !== "undefined") {
   startBackgroundMusic();
 }
 
+
+function haptic(pattern: number | number[]): void {
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    // ignore unsupported browsers
+  }
+}
+
 export function playClick(): void {
+  haptic(10);
   tone(520, 0.055, "triangle", 0.07, 0, 260);
 }
 
 export function playSafe(streak: number): void {
+  haptic([14, 28, 18]);
   const base = 440 * Math.pow(1.075, Math.min(streak, 12));
   tone(base, 0.16, "sine", 0.12, 0);
   tone(base * 1.5, 0.22, "triangle", 0.09, 0.06);
 }
 
 export function playCashout(): void {
+  haptic([20, 40, 20, 40, 45]);
   const notes = [523.25, 659.25, 783.99, 1046.5];
   notes.forEach((n, i) => tone(n, 0.26, "triangle", 0.12, i * 0.07));
 }
 
 export function playTrap(): void {
+  haptic([70, 35, 95]);
   tone(175, 0.34, "sawtooth", 0.14, 0, 52);
   tone(110, 0.42, "square", 0.09, 0.04, 38);
 }

@@ -89,7 +89,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
 
   const [showRules, setShowRules] = useState(false);
-  const [winPopup, setWinPopup] = useState<{ mult: string; payout: string } | null>(null);
+  const [winPopup, setWinPopup] = useState<{ mult: string; payout: string; tier: string } | null>(null);
   const [nextMultiplierBps, setNextMultiplierBps] = useState<bigint>(0n);
   const [fxState, setFxState] = useState<"idle" | "win" | "bust">("idle");
   const [stageStep, setStageStep] = useState<number>(0);
@@ -538,7 +538,7 @@ export default function App() {
       await sendSilentTx({ to: CONTRACT_ADDRESS, data });
       playCashout();
       triggerFx("win");
-      setWinPopup({ mult: formatMultiplier(multiplierBps), payout: formatEthShort(currentPayoutWei) });
+      setWinPopup({ mult: formatMultiplier(multiplierBps), payout: formatEthShort(currentPayoutWei), tier: DIFFICULTIES[game.difficulty]?.name ?? "Vault" });
       recordRun({
         id: game.gameId.toString(),
         tier: DIFFICULTIES[game.difficulty]?.name ?? "Vault",
@@ -955,11 +955,24 @@ export default function App() {
           )}
           {winPopup && (
             <div className="win-popup-backdrop" onClick={() => setWinPopup(null)}>
-              <div className="win-popup-card" role="status">
-                <div className="win-popup-kicker">VAULT CLEARED</div>
+              <div className="win-popup-card" role="status" onClick={(e) => e.stopPropagation()}>
+                <div className="win-popup-kicker">VAULT CLEARED · {winPopup.tier.toUpperCase()}</div>
                 <div className="win-popup-mult">{winPopup.mult}</div>
                 <div className="win-popup-payout">+{winPopup.payout} ETH</div>
-                <div className="win-popup-hint">Tap to dismiss</div>
+                <button
+                  type="button"
+                  className="win-share-btn"
+                  onClick={() => {
+                    const text = encodeURIComponent(
+                      `Cracked ${winPopup.mult} (+${winPopup.payout} ETH) on ${winPopup.tier} mode in Velvet Vault\n\nPlay confidential onchain mines:`
+                    );
+                    const url = encodeURIComponent(window.location.origin);
+                    window.open(`https://x.com/intent/tweet?text=${text}&url=${url}`, "_blank", "noopener,noreferrer");
+                  }}
+                >
+                  Share on X
+                </button>
+                <div className="win-popup-hint" onClick={() => setWinPopup(null)}>Tap outside to dismiss</div>
               </div>
             </div>
           )}
