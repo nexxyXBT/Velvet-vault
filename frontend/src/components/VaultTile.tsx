@@ -79,10 +79,13 @@ export function VaultTile({ index, status, stepLabel, onClick, disabled }: Vault
           <img src="/assets/vault-locked.jpg" alt="" className="tile-art" draggable={false} />
           {status === "pending" && (
             <div className="tile-pending-overlay">
-              <svg className="tumbler-ring" viewBox="0 0 36 36" width="26" height="26" fill="none">
-                <circle cx="18" cy="18" r="14" stroke="#4D2138" strokeWidth="3" />
-                <path d="M18 4 A14 14 0 0 1 32 18" stroke="#FF4DA6" strokeWidth="3" strokeLinecap="round" />
+              <span className="tile-scanline" />
+              <svg className="tumbler-ring" viewBox="0 0 36 36" width="28" height="28" fill="none">
+                <circle cx="18" cy="18" r="14" stroke="rgba(255, 106, 166, 0.25)" strokeWidth="3" />
+                <path d="M18 4 A14 14 0 0 1 32 18" stroke="#FF4DA6" strokeWidth="3.2" strokeLinecap="round" />
+                <path d="M18 32 A14 14 0 0 1 4 18" stroke="#2EE59D" strokeWidth="2.4" strokeLinecap="round" />
               </svg>
+              <span className="tile-crack-label">SCAN</span>
             </div>
           )}
           {status === "selected" && <span className="tile-selected-badge">PICK</span>}

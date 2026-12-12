@@ -92,6 +92,7 @@ export default function App() {
   const [muted, setMuted] = useState<boolean>(() => isSoundMuted());
   const [nextMultiplierBps, setNextMultiplierBps] = useState<bigint>(0n);
   const [fxState, setFxState] = useState<"idle" | "win" | "bust">("idle");
+  const [stageStep, setStageStep] = useState<number>(0);
   const [recentRuns, setRecentRuns] = useState<RecentRun[]>(() => {
     try {
       const raw = localStorage.getItem("vv_recent_runs");
@@ -164,6 +165,16 @@ export default function App() {
   useEffect(() => {
     getFheInstance().catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (buttonTask === null && busyMask === 0) {
+      setStageStep(0);
+      return;
+    }
+    setStageStep(0);
+    const id = window.setInterval(() => setStageStep((s) => Math.min(s + 1, 2)), 3600);
+    return () => window.clearInterval(id);
+  }, [buttonTask, busyMask]);
 
   useEffect(() => {
     if (!isRoundLive || !game || effectiveSafeCount >= 25) {
@@ -809,6 +820,7 @@ export default function App() {
             isBusted={optimisticBusted || game?.status === GameStatus.Busted}
             isBusy={busyMask !== 0}
             safeCount={effectiveSafeCount}
+            task={buttonTask}
           />
           <div className="board-head">
             <div>
@@ -859,7 +871,19 @@ export default function App() {
 
           {isRoundLive && game && (
             <div className="live-strip">
-              <div className="live-mult-flow">
+              {busyMask !== 0 ? (
+                <div className="live-cracking">
+                  <span className="crack-dot" />
+                  <span>
+                    {stageStep === 0
+                      ? "Picking vault lock..."
+                      : stageStep === 1
+                        ? "Decrypting FHE proof..."
+                        : "Revealing chamber..."}
+                  </span>
+                </div>
+              ) : (
+                <div className="live-mult-flow">
                 <span className="live-pill">{formatMultiplier(multiplierBps)}</span>
                 <span className="live-arrow">→</span>
                 <span className="live-next">
@@ -875,6 +899,7 @@ export default function App() {
                   )}
                 </span>
               </div>
+              )}
               <button
                 type="button"
                 className="btn-random"
@@ -886,7 +911,8 @@ export default function App() {
             </div>
           )}
 
-          <div className="vault-grid">
+          <div className="vault-grid-wrap">
+          <div className={`vault-grid ${buttonTask === "Opening Vault..." ? "is-shuffling" : ""}`}>
             {Array.from({ length: 25 }, (_, i) => {
               const status = getTileStatus(i);
               const tileDisabled =
@@ -905,6 +931,38 @@ export default function App() {
                 />
               );
             })}
+          </div>
+
+          {(buttonTask === "Opening Vault..." || buttonTask === "Cashing Out...") && (
+            <div className={`vault-stage-overlay ${buttonTask === "Cashing Out..." ? "is-cashout" : ""}`}>
+              <div className="stage-scan" />
+              <div className="stage-dial">
+                <svg viewBox="0 0 64 64" width="54" height="54" fill="none">
+                  <circle cx="32" cy="32" r="27" stroke="currentColor" strokeOpacity="0.24" strokeWidth="3" />
+                  <circle cx="32" cy="32" r="27" stroke="currentColor" strokeWidth="3.5" strokeDasharray="48 122" strokeLinecap="round" className="stage-ring-spin" />
+                  <circle cx="32" cy="32" r="16" stroke="currentColor" strokeOpacity="0.4" strokeWidth="2" strokeDasharray="16 14" className="stage-ring-rev" />
+                  <circle cx="32" cy="32" r="5" fill="currentColor" />
+                </svg>
+              </div>
+              <div className="stage-title">
+                {buttonTask === "Cashing Out..." ? "Extracting Payout" : "Preparing Vault"}
+              </div>
+              <div className="stage-sub">
+                {buttonTask === "Cashing Out..."
+                  ? stageStep === 0
+                    ? "Locking in multiplier..."
+                    : stageStep === 1
+                      ? "Settling payout onchain..."
+                      : "Finalizing transfer..."
+                  : stageStep === 0
+                    ? "Encrypting 25 chambers..."
+                    : stageStep === 1
+                      ? "Shuffling FHE mine layout..."
+                      : "Sealing vault on Sepolia..."}
+              </div>
+              <div className="stage-bar"><span /></div>
+            </div>
+          )}
           </div>
 
           {batchMode && isRoundLive && selectedTiles.length > 0 && (

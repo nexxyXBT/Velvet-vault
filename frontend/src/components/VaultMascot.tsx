@@ -4,14 +4,21 @@ interface VaultMascotProps {
   isBusted: boolean;
   isBusy: boolean;
   safeCount: number;
+  task?: string | null;
 }
 
-export function VaultMascot({ isLive, isOver, isBusted, isBusy, safeCount }: VaultMascotProps) {
+export function VaultMascot({ isLive, isOver, isBusted, isBusy, safeCount, task }: VaultMascotProps) {
   let line = "LET'S CRACK IT!";
   let mood: "idle" | "hype" | "win" | "bust" = "idle";
 
-  if (isBusy) {
-    line = "UNLOCKING...";
+  if (task === "Opening Vault...") {
+    line = "SHUFFLING MINES...";
+    mood = "hype";
+  } else if (task === "Cashing Out...") {
+    line = "SECURING BAG...";
+    mood = "win";
+  } else if (isBusy) {
+    line = "CRACKING LOCK...";
     mood = "hype";
   } else if (isBusted) {
     line = "TRAP HIT! RUN IT BACK";
