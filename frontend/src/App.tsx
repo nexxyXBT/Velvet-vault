@@ -22,6 +22,7 @@ import {
 } from "./contract";
 import { getFheInstance, publicDecryptHandle } from "./fhe";
 import { type TileVisualStatus, VaultTile } from "./components/VaultTile";
+import { VaultMascot } from "./components/VaultMascot";
 
 function maskToIndices(mask: number): number[] {
   const out: number[] = [];
@@ -706,7 +707,14 @@ export default function App() {
           )}
         </section>
 
-        <section className="card">
+        <section className="card board-card">
+          <VaultMascot
+            isLive={isRoundLive}
+            isOver={isRoundOver}
+            isBusted={optimisticBusted || game?.status === GameStatus.Busted}
+            isBusy={busyMask !== 0}
+            safeCount={effectiveSafeCount}
+          />
           <div className="board-head">
             <div>
               <div className="board-title">
