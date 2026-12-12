@@ -920,23 +920,11 @@ export default function App() {
           {isRoundLive && game && (
             <div className="live-strip">
               {busyMask !== 0 ? (
-                <div className="live-cracking">
-                  <div className="crack-top">
-                    <span className="crack-dot" />
-                    <span>
-                      {stageStep === 0
-                        ? "1/3 Locking vaults..."
-                        : stageStep === 1
-                          ? "2/3 Decrypting FHE proof..."
-                          : "3/3 Verifying onchain..."}
-                    </span>
-                  </div>
-                  <div className="crack-steps" aria-hidden="true">
+                <div className="live-cracking" aria-label="Unlocking vaults"><div className="crack-steps" aria-hidden="true">
                     <span className={stageStep >= 0 ? "is-on" : ""} />
                     <span className={stageStep >= 1 ? "is-on" : ""} />
                     <span className={stageStep >= 2 ? "is-on" : ""} />
-                  </div>
-                </div>
+                  </div></div>
               ) : (
                 <div className="live-mult-flow">
                 <span className="live-pill">{formatMultiplier(multiplierBps)}</span>
@@ -989,22 +977,6 @@ export default function App() {
             })}
           </div>
 
-          {buttonTask === "Opening Vault..." && (
-            <div className="vault-shuffle-hud" role="status" aria-live="polite">
-              <div className="shuffle-hud-pill">
-                <span className="crack-dot" />
-                <span className="shuffle-hud-title">
-                  {stageStep === 0
-                    ? "Encrypting 25 chambers..."
-                    : stageStep === 1
-                      ? "Shuffling FHE mine layout..."
-                      : "Sealing vault on Sepolia..."}
-                </span>
-              </div>
-              <div className="stage-bar"><span /></div>
-            </div>
-          )}
-
           {buttonTask === "Cashing Out..." && (
             <div className="vault-extract-overlay" role="status" aria-live="polite">
               <svg className="extract-beams" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -1032,15 +1004,7 @@ export default function App() {
                   <span className="extract-ring r1" />
                   <span className="extract-ring r2" />
                 </div>
-                <div className="extract-kicker">EXTRACTING PAYOUT</div>
                 <div className="extract-amount">{extractDisplayEth} ETH</div>
-                <div className="extract-sub">
-                  {stageStep === 0
-                    ? "Locking in multiplier..."
-                    : stageStep === 1
-                      ? "Settling payout onchain..."
-                      : "Finalizing transfer..."}
-                </div>
                 <div className="stage-bar"><span /></div>
               </div>
             </div>
