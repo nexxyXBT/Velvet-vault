@@ -1,6 +1,7 @@
 let ctx: AudioContext | null = null;
 let bgmAudio: HTMLAudioElement | null = null;
 let audioArmed = false;
+let shouldPlayBgm = false;
 
 export function isSoundMuted(): boolean {
   return false;
@@ -26,7 +27,7 @@ function getCtx(): AudioContext | null {
 }
 
 function tryPlayBgm(): void {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || document.hidden) return;
   if (!bgmAudio) {
     bgmAudio = new Audio("/assets/bgm.mp3");
     bgmAudio.loop = true;
@@ -34,14 +35,37 @@ function tryPlayBgm(): void {
     bgmAudio.preload = "auto";
   }
   if (bgmAudio.paused) {
-    bgmAudio.play().catch(() => {});
+    bgmAudio
+      .play()
+      .then(() => {
+        shouldPlayBgm = true;
+      })
+      .catch(() => {});
+  }
+}
+
+function pauseAllAudio(): void {
+  if (bgmAudio && !bgmAudio.paused) {
+    bgmAudio.pause();
+  }
+  if (ctx && ctx.state === "running") {
+    ctx.suspend().catch(() => {});
   }
 }
 
 function unlockAllAudio(): void {
+  if (document.hidden) return;
   const c = getCtx();
   if (c && c.state === "suspended") c.resume().catch(() => {});
   tryPlayBgm();
+}
+
+function handleVisibilityChange(): void {
+  if (document.hidden) {
+    pauseAllAudio();
+  } else if (shouldPlayBgm) {
+    unlockAllAudio();
+  }
 }
 
 export function startBackgroundMusic(): void {
@@ -52,6 +76,9 @@ export function startBackgroundMusic(): void {
   window.addEventListener("touchstart", unlockAllAudio, { passive: true });
   window.addEventListener("click", unlockAllAudio, { passive: true });
   window.addEventListener("keydown", unlockAllAudio, { passive: true });
+  document.addEventListener("visibilitychange", handleVisibilityChange);
+  window.addEventListener("pagehide", pauseAllAudio);
+  window.addEventListener("beforeunload", pauseAllAudio);
 }
 
 if (typeof window !== "undefined") startBackgroundMusic();
