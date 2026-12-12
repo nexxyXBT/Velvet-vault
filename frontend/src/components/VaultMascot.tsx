@@ -32,7 +32,7 @@ export function VaultMascot({ isLive, isOver, isBusted, isBusy, safeCount }: Vau
 
   return (
     <div className={`vault-mascot mood-${mood}`} aria-hidden="true">
-      <img src="/assets/mascot.gif" alt="" className="mascot-sprite" draggable={false} />
+      <img src="/assets/mascot.webp" alt="" className="mascot-sprite" draggable={false} />
       <div className="mascot-bubble">{line}</div>
     </div>
   );
