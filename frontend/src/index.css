@@ -905,3 +905,225 @@ button:disabled { opacity: 0.48; cursor: not-allowed; }
   color: var(--muted);
   line-height: 1.4;
 }
+
+/* Login Gate & Vault Initialization Loader */
+.gate-shell {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 14px;
+}
+
+.gate-card {
+  width: 100%;
+  max-width: 400px;
+  background: rgba(24, 7, 16, 0.88);
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  padding: 26px 20px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6), 0 0 36px rgba(232, 59, 127, 0.14);
+}
+
+.gate-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gate-brand h1 {
+  margin: 0;
+  font-size: 1.38rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.gate-kicker {
+  margin: -10px 0 0;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.gate-vault-frame {
+  width: 138px;
+  height: 138px;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 2px solid rgba(255, 106, 166, 0.45);
+  box-shadow: 0 0 32px rgba(232, 59, 127, 0.35);
+}
+
+.gate-vault-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.gate-copy h2 {
+  margin: 0 0 6px;
+  font-size: 1.08rem;
+  letter-spacing: 0.08em;
+  color: #fff;
+}
+
+.gate-sub {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.gate-cta {
+  width: 100%;
+}
+
+.gate-methods {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.gate-method-btn {
+  background: #14050c;
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 9px 6px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.gate-method-btn:hover {
+  border-color: var(--pink-hi);
+  background: rgba(232, 59, 127, 0.14);
+}
+
+.gate-footer {
+  width: 100%;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.loader-card {
+  padding: 32px 22px;
+  gap: 20px;
+}
+
+.loader-title {
+  margin: 0;
+  font-size: 1.02rem;
+  letter-spacing: 0.1em;
+  color: #fff;
+}
+
+.loader-dial-wrap {
+  position: relative;
+  width: 146px;
+  height: 146px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.loader-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 106, 166, 0.18);
+  border-top-color: var(--pink-hi);
+  border-right-color: var(--pink);
+  box-shadow: 0 0 28px rgba(232, 59, 127, 0.45);
+  animation: vaultSpin 1.4s linear infinite;
+}
+
+.loader-core-img {
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid rgba(255, 106, 166, 0.35);
+}
+
+@keyframes vaultSpin {
+  to { transform: rotate(360deg); }
+}
+
+.loader-bar-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.loader-track {
+  flex: 1;
+  height: 7px;
+  background: #14050c;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+.loader-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--pink), var(--pink-hi));
+  border-radius: 99px;
+  transition: width 0.35s ease;
+}
+
+.loader-pct {
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--pink-hi);
+  min-width: 34px;
+  text-align: right;
+}
+
+.loader-steps {
+  width: 100%;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.loader-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.loader-steps li.done {
+  color: var(--text);
+}
+
+.step-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pink);
+  box-shadow: 0 0 8px var(--pink);
+  flex-shrink: 0;
+}
+
+.loader-steps li.done .step-dot {
+  background: #2ee59d;
+  box-shadow: 0 0 8px #2ee59d;
+}

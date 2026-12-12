@@ -4,6 +4,7 @@ import { PrivyProvider } from "@privy-io/react-auth";
 import { sepolia } from "viem/chains";
 import "./index.css";
 import App from "./App.tsx";
+import { VaultGate } from "./components/VaultGate.tsx";
 
 const appId = import.meta.env.VITE_PRIVY_APP_ID;
 
@@ -27,7 +28,9 @@ createRoot(document.getElementById("root")!).render(
           },
         }}
       >
-        <App />
+        <VaultGate>
+          <App />
+        </VaultGate>
       </PrivyProvider>
     ) : (
       <div style={{ padding: 24, color: "#fff", fontFamily: "sans-serif" }}>
