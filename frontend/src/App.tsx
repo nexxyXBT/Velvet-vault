@@ -23,6 +23,8 @@ import {
 import { getFheInstance, publicDecryptHandle } from "./fhe";
 import { type TileVisualStatus, VaultTile } from "./components/VaultTile";
 import { VaultMascot } from "./components/VaultMascot";
+import { type RecentRun, RecentRuns } from "./components/RecentRuns";
+import { isSoundMuted, playCashout, playClick, playSafe, playTrap, setSoundMuted } from "./sound";
 
 function maskToIndices(mask: number): number[] {
   const out: number[] = [];
@@ -87,6 +89,17 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
 
   const [showRules, setShowRules] = useState(false);
+  const [muted, setMuted] = useState<boolean>(() => isSoundMuted());
+  const [nextMultiplierBps, setNextMultiplierBps] = useState<bigint>(0n);
+  const [fxState, setFxState] = useState<"idle" | "win" | "bust">("idle");
+  const [recentRuns, setRecentRuns] = useState<RecentRun[]>(() => {
+    try {
+      const raw = localStorage.getItem("vv_recent_runs");
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
   const [showCashier, setShowCashier] = useState(false);
   const [cashierTab, setCashierTab] = useState<"deposit" | "withdraw">("deposit");
   const [copied, setCopied] = useState(false);
@@ -95,6 +108,28 @@ export default function App() {
   const [cashierStatus, setCashierStatus] = useState<string | null>(null);
 
   const bgResolveRef = useRef<Promise<void> | null>(null);
+  const fxTimerRef = useRef<number | null>(null);
+
+  const triggerFx = useCallback((mode: "win" | "bust") => {
+    if (fxTimerRef.current) window.clearTimeout(fxTimerRef.current);
+    setFxState(mode);
+    fxTimerRef.current = window.setTimeout(() => setFxState("idle"), mode === "win" ? 1600 : 700);
+  }, []);
+
+  const recordRun = useCallback((run: RecentRun) => {
+    setRecentRuns((prev) => {
+      const next = [run, ...prev.filter((r) => r.id !== run.id)].slice(0, 8);
+      try { localStorage.setItem("vv_recent_runs", JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }, []);
+
+  const toggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    setSoundMuted(next);
+    if (!next) playClick();
+  };
   const autoCreatingRef = useRef(false);
 
   const isBusy = buttonTask !== null || busyMask !== 0;
@@ -129,6 +164,21 @@ export default function App() {
   useEffect(() => {
     getFheInstance().catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!isRoundLive || !game || effectiveSafeCount >= 25) {
+      setNextMultiplierBps(0n);
+      return;
+    }
+    let cancelled = false;
+    getReadContract()
+      .calculateMultiplierBps(game.difficulty, effectiveSafeCount + 1)
+      .then((m: any) => {
+        if (!cancelled) setNextMultiplierBps(BigInt(m));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [isRoundLive, game, effectiveSafeCount]);
 
   void autoCreatingRef;
 
@@ -251,7 +301,20 @@ export default function App() {
         setOptimisticTrapTiles((prev) => Array.from(new Set([...prev, ...trapIndices])));
         setOptimisticBusted(true);
         setMultiplierBps(0n);
+        playTrap();
+        triggerFx("bust");
+        recordRun({
+          id: currentGame.gameId.toString(),
+          tier: DIFFICULTIES[currentGame.difficulty]?.name ?? "Vault",
+          wagerEth: formatEthShort(currentGame.betAmount),
+          payoutEth: "0",
+          multiplier: "0.00x",
+          safeCount: currentGame.safeCount,
+          outcome: "bust",
+          ts: Date.now(),
+        });
       } else {
+        if (safeIndices.length > 0) playSafe(currentGame.safeCount + safeIndices.length);
         getReadContract()
           .calculateMultiplierBps(
             currentGame.difficulty,
@@ -297,7 +360,7 @@ export default function App() {
 
       bgResolveRef.current = settlePromise;
     },
-    [playerAddress, refreshBalances, revealFullBoard, sendSilentTx, syncPlayerState]
+    [playerAddress, recordRun, refreshBalances, revealFullBoard, sendSilentTx, syncPlayerState, triggerFx]
   );
 
   useEffect(() => {
@@ -418,10 +481,22 @@ export default function App() {
     }
   };
 
+  const handlePickRandom = () => {
+    if (!game || isBusy || !isRoundLive || isPendingOnchain) return;
+    const available: number[] = [];
+    for (let i = 0; i < 25; i++) {
+      if (getTileStatus(i) === "locked") available.push(i);
+    }
+    if (available.length === 0) return;
+    const pick = available[Math.floor(Math.random() * available.length)];
+    handleTileClick(pick);
+  };
+
   const handleTileClick = (tileIndex: number) => {
     if (!game || isBusy || !isRoundLive) return;
     if (((game.revealedMask >> tileIndex) & 1) === 1) return;
     if (optimisticSafeTiles.includes(tileIndex)) return;
+    playClick();
 
     if (batchMode) {
       setSelectedTiles((prev) => {
@@ -454,6 +529,18 @@ export default function App() {
       if (bgResolveRef.current) await bgResolveRef.current;
       const data = VELVET_VAULT_IFACE.encodeFunctionData("cashOut", [game.gameId]);
       await sendSilentTx({ to: CONTRACT_ADDRESS, data });
+      playCashout();
+      triggerFx("win");
+      recordRun({
+        id: game.gameId.toString(),
+        tier: DIFFICULTIES[game.difficulty]?.name ?? "Vault",
+        wagerEth: formatEthShort(game.betAmount),
+        payoutEth: formatEthShort(currentPayoutWei),
+        multiplier: formatMultiplier(multiplierBps),
+        safeCount: effectiveSafeCount,
+        outcome: "win",
+        ts: Date.now(),
+      });
 
       const [updated] = await Promise.all([
         syncPlayerState(playerAddress),
@@ -569,12 +656,18 @@ export default function App() {
           <h1>Velvet Vault</h1>
         </div>
 
-        <button type="button" className="btn-pill" onClick={() => setShowRules(true)}>
-          Rules
-        </button>
+        <div className="topbar-actions">
+          <button type="button" className="btn-pill btn-icon" onClick={toggleMute} aria-label={muted ? "Unmute sound" : "Mute sound"} title={muted ? "Unmute" : "Mute"}>
+            {muted ? "🔇" : "🔊"}
+          </button>
+          <button type="button" className="btn-pill" onClick={() => setShowRules(true)}>
+            Rules
+          </button>
+        </div>
       </header>
 
       <main className="layout">
+        <div className="left-col">
         <section className="card controls-stack">
           <div className="stat-grid">
             <div className="stat-cell">
@@ -706,8 +799,10 @@ export default function App() {
             </button>
           )}
         </section>
+        <RecentRuns runs={recentRuns} />
+        </div>
 
-        <section className="card board-card">
+        <section className={`card board-card ${fxState === "win" ? "fx-win" : fxState === "bust" ? "fx-bust" : ""}`}>
           <VaultMascot
             isLive={isRoundLive}
             isOver={isRoundOver}
@@ -753,6 +848,43 @@ export default function App() {
               </button>
             </div>
           </div>
+
+          {fxState === "win" && (
+            <div className="win-confetti" aria-hidden="true">
+              {Array.from({ length: 14 }, (_, idx) => (
+                <span key={idx} className={`confetti-dot c-${idx % 3}`} style={{ left: `${6 + idx * 6.8}%`, animationDelay: `${(idx % 5) * 0.08}s` }} />
+              ))}
+            </div>
+          )}
+
+          {isRoundLive && game && (
+            <div className="live-strip">
+              <div className="live-mult-flow">
+                <span className="live-pill">{formatMultiplier(multiplierBps)}</span>
+                <span className="live-arrow">→</span>
+                <span className="live-next">
+                  Next {nextMultiplierBps > 0n ? formatMultiplier(nextMultiplierBps) : activeTier.step}
+                  {nextMultiplierBps > 0n && (
+                    <em className="live-delta">
+                      {" "}(+{formatEthShort(
+                        (game.betAmount * nextMultiplierBps) / 10000n > currentPayoutWei
+                          ? (game.betAmount * nextMultiplierBps) / 10000n - currentPayoutWei
+                          : 0n
+                      )} ETH)
+                    </em>
+                  )}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn-random"
+                disabled={isBusy || isPendingOnchain}
+                onClick={handlePickRandom}
+              >
+                🎲 Random
+              </button>
+            </div>
+          )}
 
           <div className="vault-grid">
             {Array.from({ length: 25 }, (_, i) => {
