@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { LiveStats } from "./components/LiveStats";
 import { ethers } from "ethers";
 import {
   useCreateWallet,
@@ -89,6 +90,8 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
 
   const [showRules, setShowRules] = useState(false);
+  const [showStats, setShowStats] = useState(false);
+  const [winPopup, setWinPopup] = useState<{ mult: string; payout: string } | null>(null);
   const [nextMultiplierBps, setNextMultiplierBps] = useState<bigint>(0n);
   const [fxState, setFxState] = useState<"idle" | "win" | "bust">("idle");
   const [stageStep, setStageStep] = useState<number>(0);
@@ -450,6 +453,7 @@ export default function App() {
       setOptimisticBusted(false);
       setSelectedTiles([]);
 
+      setWinPopup(null);
       const data = VELVET_VAULT_IFACE.encodeFunctionData("startGame", [difficulty]);
       await sendSilentTx({ to: CONTRACT_ADDRESS, data, value: betWei });
       await Promise.all([
@@ -536,6 +540,7 @@ export default function App() {
       await sendSilentTx({ to: CONTRACT_ADDRESS, data });
       playCashout();
       triggerFx("win");
+      setWinPopup({ mult: formatMultiplier(multiplierBps), payout: formatEthShort(currentPayoutWei) });
       recordRun({
         id: game.gameId.toString(),
         tier: DIFFICULTIES[game.difficulty]?.name ?? "Vault",
@@ -950,6 +955,16 @@ export default function App() {
               <div className="stage-bar"><span /></div>
             </div>
           )}
+          {winPopup && (
+            <div className="win-popup-backdrop" onClick={() => setWinPopup(null)}>
+              <div className="win-popup-card" role="status">
+                <div className="win-popup-kicker">VAULT CLEARED</div>
+                <div className="win-popup-mult">{winPopup.mult}</div>
+                <div className="win-popup-payout">+{winPopup.payout} ETH</div>
+                <div className="win-popup-hint">Tap to dismiss</div>
+              </div>
+            </div>
+          )}
           </div>
 
           {isRoundLive && selectedTiles.length > 0 && (
@@ -973,6 +988,27 @@ export default function App() {
             </div>
           )}
 
+          
+          <div className="mult-ladder" aria-label="Multiplier ladder">
+            {(() => {
+              const stepFactor = parseFloat(activeTier.step) || 1.3;
+              const startHit = Math.max(1, effectiveSafeCount);
+              const targetHit = effectiveSafeCount + selectedTiles.length;
+              return Array.from({ length: 5 }, (_, idx) => {
+                const hit = startHit + idx;
+                const estMult = Math.pow(stepFactor, hit);
+                const isCurrent = isRoundLive && hit === effectiveSafeCount && selectedTiles.length === 0;
+                const isTarget = isRoundLive && selectedTiles.length > 0 && hit === targetHit;
+                return (
+                  <div key={hit} className={`ladder-step ${isCurrent ? "is-current" : ""} ${isTarget ? "is-target" : ""}`}>
+                    <span className="ladder-mult">{estMult.toFixed(2)}x</span>
+                    <span className="ladder-hit">{hit} {hit === 1 ? "Hit" : "Hits"}</span>
+                  </div>
+                );
+              });
+            })()}
+          </div>
+
           <div className="board-foot">
             <span>{game ? `Round #${game.gameId.toString()}` : "Velvet Vault"}</span>
             <span>·</span>
@@ -983,7 +1019,13 @@ export default function App() {
             >
               Fairness Proof ↗
             </a>
+          
+            <span>·</span>
+            <button type="button" className="foot-stats-btn" onClick={() => setShowStats((v) => !v)}>
+              Live Stats
+            </button>
           </div>
+          {showStats && <LiveStats runs={recentRuns} onClose={() => setShowStats(false)} />}
         </section>
       </main>
 

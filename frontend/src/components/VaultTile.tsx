@@ -97,9 +97,11 @@ export function VaultTile({ index, status, stepLabel, onClick, disabled }: Vault
           ) : (
             <img src="/assets/vault-safe.jpg" alt="Safe" className="tile-art" draggable={false} />
           )}
-          <div className="tile-tag-row">
-            <span className={`tile-state ${isTrap ? "trap" : "safe"}`}>{isTrap ? "TRAP" : "SAFE"}</span>
-          </div>
+          {!isFairnessOnly && (
+            <div className="tile-tag-row">
+              <span className={`tile-state ${isTrap ? "trap" : "safe"}`}>{isTrap ? "TRAP" : "SAFE"}</span>
+            </div>
+          )}
           <span className="tile-idx">#{index + 1}</span>
         </div>
       </div>
