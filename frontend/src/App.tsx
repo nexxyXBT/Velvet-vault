@@ -869,7 +869,7 @@ export default function App() {
             </button>
           )}
 
-          {isRoundOver && revealedBoardMask === null && game?.boardHandle && (
+          {isRoundOver && buttonTask !== "Opening Vault..." && revealedBoardMask === null && game?.boardHandle && (
             <button
               type="button"
               className="btn-secondary"
@@ -957,7 +957,7 @@ export default function App() {
           <div className="vault-grid-wrap">
           <div className={`vault-grid ${buttonTask === "Opening Vault..." ? "is-shuffling" : ""} ${isDealing ? "is-dealing" : ""} ${buttonTask === "Cashing Out..." ? "is-extracting" : ""}`}>
             {Array.from({ length: 25 }, (_, i) => {
-              const status = getTileStatus(i);
+              const status = buttonTask === "Opening Vault..." || isDealing ? "locked" : getTileStatus(i);
               const tileDisabled =
                 !isRoundLive ||
                 isPendingOnchain ||
