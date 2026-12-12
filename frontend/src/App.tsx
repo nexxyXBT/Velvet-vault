@@ -59,7 +59,7 @@ const GAS_BUFFER = ethers.parseEther("0.0004");
 
 export default function App() {
   const { ready, authenticated, user, login, logout, exportWallet } = usePrivy();
-  const { wallets, ready: walletsReady } = useWallets();
+  const { wallets } = useWallets();
   const { createWallet } = useCreateWallet();
   const { sendTransaction } = useSendTransaction();
 
@@ -129,16 +129,7 @@ export default function App() {
     getFheInstance().catch(() => {});
   }, []);
 
-  useEffect(() => {
-    if (ready && authenticated && walletsReady && !embeddedWallet && !autoCreatingRef.current) {
-      autoCreatingRef.current = true;
-      createWallet()
-        .catch(() => {})
-        .finally(() => {
-          autoCreatingRef.current = false;
-        });
-    }
-  }, [ready, authenticated, walletsReady, embeddedWallet, createWallet]);
+  void autoCreatingRef;
 
   const sendSilentTx = useCallback(
     async (tx: { to: string; data?: string; value?: bigint }) => {
@@ -670,9 +661,7 @@ export default function App() {
               Sign In to Play
             </button>
           ) : !playerAddress ? (
-            <button type="button" className="btn-primary" disabled>
-              Setting Up Account...
-            </button>
+            <button type="button" className="btn-primary" onClick={() => createWallet().catch((e: any) => setError(friendlyError(e, "Could not create wallet.")))}>Setup Account Wallet</button>
           ) : isPendingOnchain ? (
             <button
               type="button"
