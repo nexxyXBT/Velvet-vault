@@ -213,7 +213,16 @@ export default function App() {
           address: playerAddress,
         }
       );
-      const receipt = await getSepoliaProvider().waitForTransaction(hash, 1);
+      const provider = getSepoliaProvider();
+      const deadline = Date.now() + 120_000;
+      let receipt = await provider.getTransactionReceipt(hash);
+      while (!receipt && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 600));
+        receipt = await provider.getTransactionReceipt(hash);
+      }
+      if (!receipt) {
+        receipt = await provider.waitForTransaction(hash, 1);
+      }
       if (receipt && receipt.status === 0) {
         throw new Error("Transaction reverted onchain.");
       }
@@ -548,6 +557,7 @@ export default function App() {
       if (bgResolveRef.current) await bgResolveRef.current;
       const data = VELVET_VAULT_IFACE.encodeFunctionData("cashOut", [game.gameId]);
       await sendSilentTx({ to: CONTRACT_ADDRESS, data });
+      setButtonTask(null);
       playCashout();
       triggerFx("win");
       setWinPopup({ mult: formatMultiplier(multiplierBps), payout: formatEthShort(currentPayoutWei), tier: DIFFICULTIES[game.difficulty]?.name ?? "Vault" });
@@ -562,12 +572,14 @@ export default function App() {
         ts: Date.now(),
       });
 
-      const [updated] = await Promise.all([
+      const fallbackHandle = game.boardHandle;
+      void Promise.all([
         syncPlayerState(playerAddress),
         refreshBalances(playerAddress),
-      ]);
-      const handle = updated?.boardHandle ?? game.boardHandle;
-      if (handle) revealFullBoard(handle);
+      ]).then(([updated]) => {
+        const handle = updated?.boardHandle ?? fallbackHandle;
+        if (handle) revealFullBoard(handle);
+      }).catch(() => {});
     } catch (err: any) {
       setError(friendlyError(err, "Cash out failed. Try again."));
     } finally {

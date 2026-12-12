@@ -2,7 +2,7 @@ import { ethers } from "ethers";
 
 export const CONTRACT_ADDRESS = "0x3b1967EE142621D33a37Ba32fC6A08276Cc81dE1";
 export const SEPOLIA_CHAIN_ID = 11155111;
-export const SEPOLIA_RPC = "https://ethereum-sepolia-rpc.publicnode.com";
+export const SEPOLIA_RPC = import.meta.env.VITE_SEPOLIA_RPC || "https://ethereum-sepolia-rpc.publicnode.com";
 export const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
 export const MIN_BET_ETH = 0.0001;
 export const MIN_SAFE_CASHOUT = 1;
@@ -54,7 +54,7 @@ let cachedProvider: ethers.JsonRpcProvider | null = null;
 export function getSepoliaProvider(): ethers.JsonRpcProvider {
   if (!cachedProvider) {
     cachedProvider = new ethers.JsonRpcProvider(SEPOLIA_RPC);
-    cachedProvider.pollingInterval = 1000;
+    cachedProvider.pollingInterval = 600;
   }
   return cachedProvider;
 }
