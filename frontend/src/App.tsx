@@ -4,14 +4,14 @@ import {
   CONTRACT_ADDRESS,
   DIFFICULTIES,
   ETHERSCAN_BASE,
-  GameState,
+  type GameState,
   GameStatus,
   ensureSepoliaNetwork,
   formatMultiplier,
   getContract,
 } from "./contract";
 import { publicDecryptHandle } from "./fhe";
-import { TileVisualStatus, VaultTile } from "./components/VaultTile";
+import { type TileVisualStatus, VaultTile } from "./components/VaultTile";
 
 function parseBool(v: unknown): boolean {
   return v === true || v === 1 || v === 1n || v === "true" || v === "1";
