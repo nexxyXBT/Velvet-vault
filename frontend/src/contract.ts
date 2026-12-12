@@ -1,18 +1,20 @@
 import { ethers } from "ethers";
 
-export const CONTRACT_ADDRESS = "0xB16e4a1f377C12E2ED7Ea6624567DE8db96e01B0";
+export const CONTRACT_ADDRESS = "0x5c527BC1d57E730BA9b1b058d00e5C96B565E105";
 export const SEPOLIA_CHAIN_ID_HEX = "0xaa36a7";
 export const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
+export const MIN_BET_ETH = 0.0001;
 
 export const VELVET_VAULT_ABI = [
-  "function startGame(uint8 difficulty) external returns (uint256 gameId)",
-  "function pickTile(uint256 gameId, uint8 tileIndex) external",
-  "function resolvePick(uint256 gameId, bool isTrap, bytes calldata decryptionProof) external",
+  "function startGame(uint8 difficulty) external payable returns (uint256 gameId)",
+  "function pickTiles(uint256 gameId, uint32 pickMask) external",
+  "function resolvePick(uint256 gameId, uint32 trapMask, bytes calldata decryptionProof) external",
   "function cashOut(uint256 gameId) external",
   "function activeGameOf(address player) external view returns (uint256)",
   "function highScoreBps(address player) external view returns (uint256)",
+  "function maxBet() external view returns (uint256)",
   "function calculateMultiplierBps(uint8 difficulty, uint8 safeCount) external pure returns (uint256)",
-  "function getGame(uint256 gameId) external view returns (address player, uint32 revealedMask, uint8 difficulty, uint8 safeCount, uint8 pendingTile, uint8 status, bytes32 boardHandle, bytes32 pendingResultHandle)",
+  "function getGame(uint256 gameId) external view returns (address player, uint256 betAmount, uint32 revealedMask, uint32 pendingPickMask, uint8 difficulty, uint8 safeCount, uint8 status, bytes32 boardHandle, bytes32 pendingResultHandle)",
 ] as const;
 
 export const DIFFICULTIES = [
@@ -32,10 +34,11 @@ export const GameStatus = {
 export interface GameState {
   gameId: bigint;
   player: string;
+  betAmount: bigint;
   revealedMask: number;
+  pendingPickMask: number;
   difficulty: number;
   safeCount: number;
-  pendingTile: number;
   status: number;
   boardHandle: string;
   pendingResultHandle: string;

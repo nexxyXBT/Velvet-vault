@@ -543,3 +543,283 @@ button:disabled { opacity: 0.48; cursor: not-allowed; }
   border-color: var(--safe);
   color: #86efac;
 }
+
+/* V2: Mobile header fit, wager control, and batch selection */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.brand h1 {
+  font-size: 0.98rem;
+}
+
+.wallet-pill {
+  padding: 5px 8px;
+  font-size: 0.7rem;
+  gap: 5px;
+}
+
+.eth-badge {
+  font-size: 0.65rem;
+  padding: 1px 5px;
+}
+
+@media (max-width: 420px) {
+  .wallet-addr { display: none; }
+  .brand h1 { font-size: 0.92rem; }
+}
+
+.wager-box {
+  background: rgba(20, 6, 13, 0.78);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wager-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.wager-max-note {
+  font-family: var(--mono);
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--pink-hi);
+}
+
+.wager-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wager-input-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  background: #14050c;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 6px 8px;
+  min-width: 0;
+}
+
+.wager-input {
+  width: 100%;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.wager-unit {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  color: var(--muted);
+  margin-left: 4px;
+}
+
+.mode-toggle {
+  display: inline-flex;
+  background: #14050c;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.mode-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.mode-btn.active {
+  background: var(--pink);
+  color: #fff;
+}
+
+.tile-front.is-selected {
+  border: 2px solid var(--pink-hi);
+  box-shadow: 0 0 14px rgba(255, 106, 166, 0.55);
+}
+
+.tile-selected-badge {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--mono);
+  font-size: 0.56rem;
+  font-weight: 700;
+  background: var(--pink);
+  color: #fff;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.batch-bar {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* V2: Mobile header fit, wager control, and batch selection */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.brand h1 {
+  font-size: 0.98rem;
+}
+
+.wallet-pill {
+  padding: 5px 8px;
+  font-size: 0.7rem;
+  gap: 5px;
+}
+
+.eth-badge {
+  font-size: 0.65rem;
+  padding: 1px 5px;
+}
+
+@media (max-width: 420px) {
+  .wallet-addr { display: none; }
+  .brand h1 { font-size: 0.92rem; }
+}
+
+.wager-box {
+  background: rgba(20, 6, 13, 0.78);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wager-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.wager-max-note {
+  font-family: var(--mono);
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--pink-hi);
+}
+
+.wager-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wager-input-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  background: #14050c;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 6px 8px;
+  min-width: 0;
+}
+
+.wager-input {
+  width: 100%;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.wager-unit {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  color: var(--muted);
+  margin-left: 4px;
+}
+
+.mode-toggle {
+  display: inline-flex;
+  background: #14050c;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.mode-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.mode-btn.active {
+  background: var(--pink);
+  color: #fff;
+}
+
+.tile-front.is-selected {
+  border: 2px solid var(--pink-hi);
+  box-shadow: 0 0 14px rgba(255, 106, 166, 0.55);
+}
+
+.tile-selected-badge {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--mono);
+  font-size: 0.56rem;
+  font-weight: 700;
+  background: var(--pink);
+  color: #fff;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.batch-bar {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}

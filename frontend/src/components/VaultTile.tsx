@@ -1,5 +1,6 @@
 export type TileVisualStatus =
   | "locked"
+  | "selected"
   | "pending"
   | "safe"
   | "trap"
@@ -48,7 +49,7 @@ export function VaultTile({
       )}
 
       <div className={`tile-card ${isFlipped ? "is-flipped" : ""}`}>
-        <div className="tile-face tile-front">
+        <div className={`tile-face tile-front ${status === "selected" ? "is-selected" : ""}`}>
           <img
             src="/assets/vault-locked.jpg"
             alt=""
@@ -62,6 +63,9 @@ export function VaultTile({
                 <path d="M18 4 A14 14 0 0 1 32 18" stroke="#FF4DA6" strokeWidth="3" strokeLinecap="round" />
               </svg>
             </div>
+          )}
+          {status === "selected" && (
+            <span className="tile-selected-badge">PICK</span>
           )}
           <span className="tile-idx">#{index + 1}</span>
         </div>

@@ -4,6 +4,7 @@ import {
   CONTRACT_ADDRESS,
   DIFFICULTIES,
   ETHERSCAN_BASE,
+  MIN_BET_ETH,
   type GameState,
   GameStatus,
   ensureSepoliaNetwork,
@@ -19,12 +20,20 @@ import {
   sweepSessionWallet,
 } from "./sessionWallet";
 
-function parseBool(v: unknown): boolean {
-  return v === true || v === 1 || v === 1n || v === "true" || v === "1";
-}
-
 function shortAddr(addr: string): string {
   return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
+}
+
+function maskToIndices(mask: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < 25; i++) {
+    if (((mask >> i) & 1) === 1) out.push(i);
+  }
+  return out;
+}
+
+function indicesToMask(indices: number[]): number {
+  return indices.reduce((acc, idx) => acc | (1 << idx), 0);
 }
 
 function friendlyError(err: any, fallback: string): string {
@@ -32,8 +41,14 @@ function friendlyError(err: any, fallback: string): string {
   if (msg.includes("rejected") || msg.includes("denied") || err?.code === 4001) {
     return "Action canceled.";
   }
+  if (msg.includes("house bankroll")) {
+    return "Wager exceeds house pool limit. Lower your bet.";
+  }
+  if (msg.includes("bet too low")) {
+    return `Minimum wager is ${MIN_BET_ETH} ETH.`;
+  }
   if (msg.includes("insufficient funds") || msg.includes("too low")) {
-    return "Not enough ETH for gas. Tap +0.01 to top up.";
+    return "Not enough ETH in balance. Tap +0.01 to top up.";
   }
   if (msg.includes("network") || msg.includes("timeout") || msg.includes("fetch")) {
     return "Connection hiccup. Tap again to retry.";
@@ -42,31 +57,38 @@ function friendlyError(err: any, fallback: string): string {
 }
 
 const MIN_SESSION_ETH = ethers.parseEther("0.0005");
+const GAS_BUFFER = ethers.parseEther("0.0004");
 
 export default function App() {
   const [account, setAccount] = useState<string | null>(null);
   const [walletBalance, setWalletBalance] = useState<bigint | null>(null);
   const [sessionAddr, setSessionAddr] = useState<string>("");
   const [sessionBalance, setSessionBalance] = useState<bigint>(0n);
+  const [houseMaxBet, setHouseMaxBet] = useState<bigint>(ethers.parseEther("0.004"));
   const [useSession, setUseSession] = useState<boolean>(false);
 
+  const [betInput, setBetInput] = useState<string>("0.001");
   const [difficulty, setDifficulty] = useState<number>(0);
+  const [batchMode, setBatchMode] = useState<boolean>(false);
+  const [selectedTiles, setSelectedTiles] = useState<number[]>([]);
+
   const [game, setGame] = useState<GameState | null>(null);
   const [multiplierBps, setMultiplierBps] = useState<bigint>(10000n);
   const [highScoreBps, setHighScoreBps] = useState<bigint>(0n);
   const [revealedBoardMask, setRevealedBoardMask] = useState<number | null>(null);
   const [optimisticSafeTiles, setOptimisticSafeTiles] = useState<number[]>([]);
+  const [optimisticTrapTiles, setOptimisticTrapTiles] = useState<number[]>([]);
   const [optimisticBusted, setOptimisticBusted] = useState<boolean>(false);
-  const [bustedTile, setBustedTile] = useState<number | null>(null);
-  const [busyTile, setBusyTile] = useState<number | null>(null);
+  const [busyMask, setBusyMask] = useState<number>(0);
   const [buttonTask, setButtonTask] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showRules, setShowRules] = useState(false);
 
   const bgResolveRef = useRef<Promise<void> | null>(null);
 
-  const isBusy = buttonTask !== null || busyTile !== null;
+  const isBusy = buttonTask !== null || busyMask !== 0;
   const activePlayer = useSession && sessionAddr ? sessionAddr : account;
+  const activeBalance = useSession ? sessionBalance : (walletBalance ?? 0n);
 
   const isRoundOver =
     optimisticBusted ||
@@ -90,36 +112,47 @@ export default function App() {
     return count;
   })();
 
-  // Pre-warm SDK & load local session wallet silently on mount
+  const currentPayoutWei =
+    game && !optimisticBusted && game.status !== GameStatus.Busted
+      ? (game.betAmount * multiplierBps) / 10000n
+      : 0n;
+
   useEffect(() => {
     getFheInstance().catch(() => {});
     const sw = getOrCreateSessionWallet();
     setSessionAddr(sw.address);
-    getSepoliaProvider()
-      .getBalance(sw.address)
-      .then((bal) => {
-        setSessionBalance(bal);
-        if (bal >= MIN_SESSION_ETH) setUseSession(true);
-      })
-      .catch(() => {});
+    const provider = getSepoliaProvider();
+    const contract = getContract(provider);
+
+    Promise.all([
+      provider.getBalance(sw.address).catch(() => 0n),
+      contract.maxBet().catch(() => ethers.parseEther("0.004")),
+    ]).then(([bal, maxB]) => {
+      setSessionBalance(bal);
+      setHouseMaxBet(BigInt(maxB));
+      if (bal >= MIN_SESSION_ETH) setUseSession(true);
+    });
   }, []);
 
   const refreshBalances = useCallback(
     async (mainAddr?: string | null) => {
       const provider = getSepoliaProvider();
       const sw = getOrCreateSessionWallet();
+      const contract = getContract(provider);
       const targetMain = mainAddr !== undefined ? mainAddr : account;
 
-      const [sBal, mBal] = await Promise.all([
+      const [sBal, mBal, maxB] = await Promise.all([
         provider.getBalance(sw.address).catch(() => 0n),
         targetMain
           ? provider.getBalance(targetMain).catch(() => null)
           : Promise.resolve(null),
+        contract.maxBet().catch(() => houseMaxBet),
       ]);
       setSessionBalance(sBal);
+      setHouseMaxBet(BigInt(maxB));
       if (targetMain) setWalletBalance(mBal);
     },
-    [account]
+    [account, houseMaxBet]
   );
 
   const getMainSigner = useCallback(async () => {
@@ -140,6 +173,19 @@ export default function App() {
     return getMainSigner();
   }, [useSession, sessionBalance, getMainSigner]);
 
+  const parseGameTuple = (id: bigint, raw: any): GameState => ({
+    gameId: id,
+    player: raw.player ?? raw[0],
+    betAmount: BigInt(raw.betAmount ?? raw[1]),
+    revealedMask: Number(raw.revealedMask ?? raw[2]),
+    pendingPickMask: Number(raw.pendingPickMask ?? raw[3]),
+    difficulty: Number(raw.difficulty ?? raw[4]),
+    safeCount: Number(raw.safeCount ?? raw[5]),
+    status: Number(raw.status ?? raw[6]),
+    boardHandle: raw.boardHandle ?? raw[7],
+    pendingResultHandle: raw.pendingResultHandle ?? raw[8],
+  });
+
   const syncPlayerState = useCallback(
     async (addr: string, signerOrProvider?: ethers.Signer | ethers.Provider) => {
       const provider = signerOrProvider ?? getSepoliaProvider();
@@ -159,17 +205,7 @@ export default function App() {
       }
 
       const raw = await contract.getGame(id);
-      const parsed: GameState = {
-        gameId: id,
-        player: raw.player ?? raw[0],
-        revealedMask: Number(raw.revealedMask ?? raw[1]),
-        difficulty: Number(raw.difficulty ?? raw[2]),
-        safeCount: Number(raw.safeCount ?? raw[3]),
-        pendingTile: Number(raw.pendingTile ?? raw[4]),
-        status: Number(raw.status ?? raw[5]),
-        boardHandle: raw.boardHandle ?? raw[6],
-        pendingResultHandle: raw.pendingResultHandle ?? raw[7],
-      };
+      const parsed = parseGameTuple(id, raw);
       setGame(parsed);
       setDifficulty(parsed.difficulty);
 
@@ -197,35 +233,45 @@ export default function App() {
   }, []);
 
   const resolvePending = useCallback(
-    async (currentGame: GameState, tileIndex: number, signer: ethers.Signer) => {
+    async (currentGame: GameState, pickMask: number, signer: ethers.Signer) => {
       const { clearValue, decryptionProof } = await publicDecryptHandle(
         currentGame.pendingResultHandle
       );
-      const isTrap = parseBool(clearValue);
+      const trapMask = Number(BigInt(clearValue as any));
+      const pickedIndices = maskToIndices(pickMask);
+      const trapIndices = maskToIndices(trapMask);
+      const safeIndices = pickedIndices.filter((i) => !trapIndices.includes(i));
+      const busted = trapMask !== 0;
+
       const contract = getContract(signer);
 
-      // Flip immediately once the result is ready
-      setBusyTile(null);
-      if (isTrap) {
-        setBustedTile(tileIndex);
+      // Flip the entire batch immediately once KMS returns
+      setBusyMask(0);
+      setSelectedTiles([]);
+
+      if (safeIndices.length > 0) {
+        setOptimisticSafeTiles((prev) => Array.from(new Set([...prev, ...safeIndices])));
+      }
+
+      if (busted) {
+        setOptimisticTrapTiles((prev) => Array.from(new Set([...prev, ...trapIndices])));
         setOptimisticBusted(true);
         setMultiplierBps(0n);
       } else {
-        setOptimisticSafeTiles((prev) =>
-          prev.includes(tileIndex) ? prev : [...prev, tileIndex]
-        );
         contract
-          .calculateMultiplierBps(currentGame.difficulty, currentGame.safeCount + 1)
+          .calculateMultiplierBps(
+            currentGame.difficulty,
+            currentGame.safeCount + pickedIndices.length
+          )
           .then((m) => setMultiplierBps(BigInt(m)))
           .catch(() => {});
       }
 
-      // Settle silently in the background
       const settlePromise = (async () => {
         try {
           const resolveTx = await contract.resolvePick(
             currentGame.gameId,
-            isTrap,
+            trapMask,
             decryptionProof
           );
           await resolveTx.wait();
@@ -234,15 +280,15 @@ export default function App() {
             syncPlayerState(addr, signer),
             refreshBalances(),
           ]);
-          setOptimisticSafeTiles((prev) => prev.filter((t) => t !== tileIndex));
-          if (isTrap) {
+          setOptimisticSafeTiles((prev) => prev.filter((t) => !pickedIndices.includes(t)));
+          if (busted) {
             setOptimisticBusted(false);
             setMultiplierBps(0n);
             const handle = updated?.boardHandle ?? currentGame.boardHandle;
             if (handle) revealFullBoard(handle);
           }
         } catch {
-          setOptimisticSafeTiles((prev) => prev.filter((t) => t !== tileIndex));
+          setOptimisticSafeTiles((prev) => prev.filter((t) => !pickedIndices.includes(t)));
           setOptimisticBusted(false);
         } finally {
           bgResolveRef.current = null;
@@ -250,35 +296,34 @@ export default function App() {
       })();
 
       bgResolveRef.current = settlePromise;
-
-      // In standard wallet mode, await settlement so popups don't overlap
-      if (!useSession) {
-        await settlePromise;
-      }
+      if (!useSession) await settlePromise;
     },
     [refreshBalances, revealFullBoard, syncPlayerState, useSession]
   );
 
-  // Sync player state on account/mode switch & silently auto-finish stuck tiles in Instant Play
   useEffect(() => {
     if (!activePlayer) return;
     setGame(null);
     setRevealedBoardMask(null);
     setOptimisticSafeTiles([]);
+    setOptimisticTrapTiles([]);
     setOptimisticBusted(false);
-    setBustedTile(null);
+    setSelectedTiles([]);
     syncPlayerState(activePlayer)
       .then((loaded) => {
         if (
           loaded &&
           loaded.status === GameStatus.PendingReveal &&
+          loaded.pendingPickMask !== 0 &&
           useSession &&
           sessionBalance >= MIN_SESSION_ETH
         ) {
-          setBusyTile(loaded.pendingTile);
-          resolvePending(loaded, loaded.pendingTile, getOrCreateSessionWallet()).catch(
-            () => setBusyTile(null)
-          );
+          setBusyMask(loaded.pendingPickMask);
+          resolvePending(
+            loaded,
+            loaded.pendingPickMask,
+            getOrCreateSessionWallet()
+          ).catch(() => setBusyMask(0));
         }
       })
       .catch(() => {});
@@ -316,6 +361,20 @@ export default function App() {
       })
       .catch(() => {});
   }, [refreshBalances]);
+
+  const adjustBet = (mode: "half" | "double" | "max") => {
+    const curr = parseFloat(betInput) || MIN_BET_ETH;
+    const maxUserWei = activeBalance > GAS_BUFFER ? activeBalance - GAS_BUFFER : 0n;
+    const capWei = maxUserWei < houseMaxBet ? maxUserWei : houseMaxBet;
+    const capEth = Math.max(MIN_BET_ETH, Number(ethers.formatEther(capWei)));
+
+    let next = curr;
+    if (mode === "half") next = Math.max(MIN_BET_ETH, curr / 2);
+    if (mode === "double") next = Math.min(capEth, curr * 2);
+    if (mode === "max") next = capEth;
+
+    setBetInput(Number(next.toFixed(4)).toString());
+  };
 
   const handleFundSession = async () => {
     setError(null);
@@ -360,18 +419,31 @@ export default function App() {
 
   const handleStartGame = async () => {
     setError(null);
+    const parsedNum = parseFloat(betInput);
+    if (!Number.isFinite(parsedNum) || parsedNum < MIN_BET_ETH) {
+      setError(`Minimum wager is ${MIN_BET_ETH} ETH.`);
+      return;
+    }
+    const betWei = ethers.parseEther(parsedNum.toFixed(6));
+    if (betWei > houseMaxBet) {
+      setError(`Max wager right now is ${formatEthShort(houseMaxBet)} ETH.`);
+      return;
+    }
+
     setButtonTask("Opening Vault...");
     try {
       if (bgResolveRef.current) await bgResolveRef.current;
       setRevealedBoardMask(null);
       setOptimisticSafeTiles([]);
+      setOptimisticTrapTiles([]);
       setOptimisticBusted(false);
-      setBustedTile(null);
+      setSelectedTiles([]);
+
       const signer = await getActiveSigner();
       const addr = await signer.getAddress();
       if (!useSession) setAccount(addr);
       const contract = getContract(signer);
-      const tx = await contract.startGame(difficulty);
+      const tx = await contract.startGame(difficulty, { value: betWei });
       await tx.wait();
       await Promise.all([syncPlayerState(addr, signer), refreshBalances()]);
     } catch (err: any) {
@@ -381,43 +453,59 @@ export default function App() {
     }
   };
 
-  const handlePickTile = async (tileIndex: number) => {
+  const submitPickMask = async (pickMask: number) => {
+    if (!game || isBusy || !isRoundLive || pickMask === 0) return;
+    setError(null);
+    setBusyMask(pickMask);
+    try {
+      if (bgResolveRef.current) await bgResolveRef.current;
+      const signer = await getActiveSigner();
+      const contract = getContract(signer);
+
+      const pickTx = await contract.pickTiles(game.gameId, pickMask);
+      await pickTx.wait();
+
+      // Single fast RPC read to grab the new handle immediately
+      const raw = await contract.getGame(game.gameId);
+      const pendingGame = parseGameTuple(game.gameId, raw);
+      setGame(pendingGame);
+
+      if (pendingGame.status === GameStatus.PendingReveal) {
+        await resolvePending(pendingGame, pickMask, signer);
+      } else {
+        setBusyMask(0);
+      }
+    } catch (err: any) {
+      setBusyMask(0);
+      setError(friendlyError(err, "Could not open vault. Try again."));
+    }
+  };
+
+  const handleTileClick = (tileIndex: number) => {
     if (!game || isBusy || !isRoundLive) return;
     if (((game.revealedMask >> tileIndex) & 1) === 1) return;
     if (optimisticSafeTiles.includes(tileIndex)) return;
 
-    setError(null);
-    setBusyTile(tileIndex);
-    try {
-      if (bgResolveRef.current) await bgResolveRef.current;
-      const signer = await getActiveSigner();
-      const addr = await signer.getAddress();
-      const contract = getContract(signer);
-
-      const pickTx = await contract.pickTile(game.gameId, tileIndex);
-      await pickTx.wait();
-
-      const pendingGame = await syncPlayerState(addr, signer);
-      if (pendingGame && pendingGame.status === GameStatus.PendingReveal) {
-        await resolvePending(pendingGame, tileIndex, signer);
-      } else {
-        setBusyTile(null);
-      }
-    } catch (err: any) {
-      setBusyTile(null);
-      setError(friendlyError(err, "Could not open that vault. Try again."));
+    if (batchMode) {
+      setSelectedTiles((prev) => {
+        if (prev.includes(tileIndex)) return prev.filter((t) => t !== tileIndex);
+        if (prev.length >= 5) return prev;
+        return [...prev, tileIndex];
+      });
+    } else {
+      submitPickMask(1 << tileIndex);
     }
   };
 
   const handleResumePending = async () => {
     if (!game || !isPendingOnchain || isBusy) return;
     setError(null);
-    setBusyTile(game.pendingTile);
+    setBusyMask(game.pendingPickMask);
     try {
       const signer = await getActiveSigner();
-      await resolvePending(game, game.pendingTile, signer);
+      await resolvePending(game, game.pendingPickMask, signer);
     } catch (err: any) {
-      setBusyTile(null);
+      setBusyMask(0);
       setError(friendlyError(err, "Could not finish unlocking. Try again."));
     }
   };
@@ -447,14 +535,15 @@ export default function App() {
   };
 
   const getTileStatus = (index: number): TileVisualStatus => {
-    if (busyTile === index) return "pending";
-    if (bustedTile === index) return "trap";
+    if (((busyMask >> index) & 1) === 1) return "pending";
+    if (optimisticTrapTiles.includes(index)) return "trap";
     if (optimisticSafeTiles.includes(index)) return "safe";
+    if (selectedTiles.includes(index)) return "selected";
     if (!game) return "locked";
     if (
       !optimisticBusted &&
       game.status === GameStatus.PendingReveal &&
-      game.pendingTile === index
+      ((game.pendingPickMask >> index) & 1) === 1
     ) {
       return "pending";
     }
@@ -479,32 +568,28 @@ export default function App() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <div className="top-left">
-          <button type="button" className="btn-pill wallet-pill" onClick={connectWallet}>
-            {account ? (
-              <>
-                <span className="eth-badge">{formatEthShort(walletBalance)} ETH</span>
-                <span>{shortAddr(account)}</span>
-              </>
-            ) : (
-              "Connect"
-            )}
-          </button>
-        </div>
+        <button type="button" className="btn-pill wallet-pill" onClick={connectWallet}>
+          {account ? (
+            <>
+              <span className="eth-badge">{formatEthShort(walletBalance)} ETH</span>
+              <span className="wallet-addr">{shortAddr(account)}</span>
+            </>
+          ) : (
+            "Connect"
+          )}
+        </button>
 
         <div className="brand">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M3 5L9.5 19L12 13.5L14.5 19L21 5" stroke="#FF6AA6" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
             <path d="M7.5 5L12 14.5L16.5 5" stroke="#E83B7F" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           <h1>Velvet Vault</h1>
         </div>
 
-        <div className="top-right">
-          <button type="button" className="btn-pill" onClick={() => setShowRules(true)}>
-            Rules
-          </button>
-        </div>
+        <button type="button" className="btn-pill" onClick={() => setShowRules(true)}>
+          Rules
+        </button>
       </header>
 
       <main className="layout">
@@ -531,7 +616,7 @@ export default function App() {
                 Instant Play
               </span>
               <span className="fast-bal">
-                Play Balance: {formatEthShort(sessionBalance)} ETH
+                Balance: {formatEthShort(sessionBalance)} ETH
               </span>
             </div>
             <div className="fast-actions">
@@ -566,6 +651,52 @@ export default function App() {
             </div>
           </div>
 
+          <div className="wager-box">
+            <div className="wager-head">
+              <span>Wager Amount</span>
+              <span className="wager-max-note">Max {formatEthShort(houseMaxBet)} ETH</span>
+            </div>
+            <div className="wager-row">
+              <div className="wager-input-wrap">
+                <input
+                  type="number"
+                  step="0.0001"
+                  min={MIN_BET_ETH}
+                  disabled={isRoundLive || isBusy}
+                  value={isRoundLive && game ? ethers.formatEther(game.betAmount) : betInput}
+                  onChange={(e) => setBetInput(e.target.value)}
+                  className="wager-input"
+                  aria-label="Wager in ETH"
+                />
+                <span className="wager-unit">ETH</span>
+              </div>
+              <button
+                type="button"
+                className="btn-mini"
+                disabled={isRoundLive || isBusy}
+                onClick={() => adjustBet("half")}
+              >
+                ½
+              </button>
+              <button
+                type="button"
+                className="btn-mini"
+                disabled={isRoundLive || isBusy}
+                onClick={() => adjustBet("double")}
+              >
+                2×
+              </button>
+              <button
+                type="button"
+                className="btn-mini"
+                disabled={isRoundLive || isBusy}
+                onClick={() => adjustBet("max")}
+              >
+                Max
+              </button>
+            </div>
+          </div>
+
           <div>
             <div className="section-label">Difficulty Tier</div>
             <div className="tier-grid">
@@ -597,7 +728,7 @@ export default function App() {
               disabled={isBusy}
               onClick={handleResumePending}
             >
-              {busyTile !== null ? "Unlocking..." : `Open Vault #${game.pendingTile + 1}`}
+              {busyMask !== 0 ? "Unlocking..." : "Finish Pending Reveal"}
             </button>
           ) : isRoundLive ? (
             <button
@@ -608,7 +739,7 @@ export default function App() {
             >
               {buttonTask ??
                 (effectiveSafeCount > 0
-                  ? `Cash Out ${formatMultiplier(multiplierBps)}`
+                  ? `Cash Out ${formatEthShort(currentPayoutWei)} ETH (${formatMultiplier(multiplierBps)})`
                   : "Pick a Vault")}
             </button>
           ) : (
@@ -618,7 +749,7 @@ export default function App() {
               disabled={isBusy}
               onClick={handleStartGame}
             >
-              {buttonTask ?? "Start New Vault"}
+              {buttonTask ?? `Bet ${betInput || "0"} ETH & Start`}
             </button>
           )}
 
@@ -636,17 +767,41 @@ export default function App() {
 
         <section className="card">
           <div className="board-head">
-            <div className="board-title">
-              {game ? `Vault #${game.gameId.toString()}` : "Vault #1"}
+            <div>
+              <div className="board-title">
+                {game ? `Vault #${game.gameId.toString()}` : "Vault #1"}
+              </div>
+              <div className="board-sub">
+                {isRoundLive
+                  ? `${activeTier.name} · ${effectiveSafeCount} cleared`
+                  : isRoundOver
+                    ? optimisticBusted || game?.status === GameStatus.Busted
+                      ? "Trap triggered · Stake lost"
+                      : `Won ${formatEthShort(currentPayoutWei)} ETH`
+                    : "Set wager & tier to play"}
+              </div>
             </div>
-            <div className="board-sub">
-              {isRoundLive
-                ? `${activeTier.name} · ${effectiveSafeCount} cleared`
-                : isRoundOver
-                  ? optimisticBusted || game?.status === GameStatus.Busted
-                    ? "Trap triggered"
-                    : `Cashed out at ${formatMultiplier(multiplierBps)}`
-                  : "Pick a tier to play"}
+
+            <div className="mode-toggle" role="group" aria-label="Pick mode">
+              <button
+                type="button"
+                className={`mode-btn ${!batchMode ? "active" : ""}`}
+                disabled={isBusy}
+                onClick={() => {
+                  setBatchMode(false);
+                  setSelectedTiles([]);
+                }}
+              >
+                1× Tap
+              </button>
+              <button
+                type="button"
+                className={`mode-btn ${batchMode ? "active" : ""}`}
+                disabled={isBusy}
+                onClick={() => setBatchMode(true)}
+              >
+                Batch (1–5)
+              </button>
             </div>
           </div>
 
@@ -657,7 +812,7 @@ export default function App() {
                 !isRoundLive ||
                 isPendingOnchain ||
                 isBusy ||
-                status !== "locked";
+                (status !== "locked" && status !== "selected");
               return (
                 <VaultTile
                   key={i}
@@ -665,11 +820,32 @@ export default function App() {
                   status={status}
                   stepLabel={activeTier.step}
                   disabled={tileDisabled}
-                  onClick={() => handlePickTile(i)}
+                  onClick={() => handleTileClick(i)}
                 />
               );
             })}
           </div>
+
+          {batchMode && isRoundLive && selectedTiles.length > 0 && (
+            <div className="batch-bar">
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={isBusy}
+                onClick={() => submitPickMask(indicesToMask(selectedTiles))}
+              >
+                Crack {selectedTiles.length} Vault{selectedTiles.length > 1 ? "s" : ""}
+              </button>
+              <button
+                type="button"
+                className="btn-pill"
+                disabled={isBusy}
+                onClick={() => setSelectedTiles([])}
+              >
+                Clear
+              </button>
+            </div>
+          )}
 
           <div className="board-foot">
             <span>{game ? `Round #${game.gameId.toString()}` : "Velvet Vault"}</span>
@@ -695,10 +871,10 @@ export default function App() {
               </button>
             </div>
             <ul className="modal-list">
-              <li><strong>Instant Play:</strong> Tap +0.01 to top up your Play Balance for smooth, uninterrupted rounds. Withdraw any leftover balance anytime.</li>
+              <li><strong>Set Your Wager:</strong> Stake any ETH amount from {MIN_BET_ETH} ETH up to the house max. Hit a trap and your stake goes to the vault; cash out to collect your multiplied payout.</li>
+              <li><strong>Instant Play:</strong> Tap +0.01 to top up your Play Balance for popup-free rounds. Withdraw anytime.</li>
+              <li><strong>1× Tap or Batch (1–5):</strong> Open vaults one by one, or switch to Batch mode to crack up to 5 vaults at the same time in a single move.</li>
               <li><strong>Pick a Tier:</strong> Sweet (12.5% traps, 1.12x), Bold (25% traps, 1.30x), or Wild (50% traps, 1.94x).</li>
-              <li><strong>Open Vaults:</strong> Safe vaults multiply your payout. Hit a trap and the round ends at 0.00x.</li>
-              <li><strong>Cash Out Anytime:</strong> Lock in your multiplier after clearing at least one safe vault.</li>
             </ul>
             <button type="button" className="btn-primary" onClick={() => setShowRules(false)}>
               Back to Vault
