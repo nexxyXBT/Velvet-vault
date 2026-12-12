@@ -25,7 +25,7 @@ import { getFheInstance, publicDecryptHandle } from "./fhe";
 import { type TileVisualStatus, VaultTile } from "./components/VaultTile";
 import { VaultMascot } from "./components/VaultMascot";
 import { type RecentRun, RecentRuns } from "./components/RecentRuns";
-import { isSoundMuted, playCashout, playClick, playSafe, playTrap, setSoundMuted } from "./sound";
+import { playCashout, playClick, playSafe, playTrap } from "./sound";
 
 function maskToIndices(mask: number): number[] {
   const out: number[] = [];
@@ -75,7 +75,6 @@ export default function App() {
 
   const [betInput, setBetInput] = useState<string>("0.001");
   const [difficulty, setDifficulty] = useState<number>(0);
-  const [batchMode, setBatchMode] = useState<boolean>(false);
   const [selectedTiles, setSelectedTiles] = useState<number[]>([]);
 
   const [game, setGame] = useState<GameState | null>(null);
@@ -90,7 +89,6 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
 
   const [showRules, setShowRules] = useState(false);
-  const [muted, setMuted] = useState<boolean>(() => isSoundMuted());
   const [nextMultiplierBps, setNextMultiplierBps] = useState<bigint>(0n);
   const [fxState, setFxState] = useState<"idle" | "win" | "bust">("idle");
   const [stageStep, setStageStep] = useState<number>(0);
@@ -125,13 +123,6 @@ export default function App() {
       return next;
     });
   }, []);
-
-  const toggleMute = () => {
-    const next = !muted;
-    setMuted(next);
-    setSoundMuted(next);
-    if (!next) playClick();
-  };
   const autoCreatingRef = useRef(false);
 
   const isBusy = buttonTask !== null || busyMask !== 0;
@@ -250,13 +241,19 @@ export default function App() {
     pendingResultHandle: raw.pendingResultHandle ?? raw[8],
   });
 
-  const syncPlayerState = useCallback(async (addr: string) => {
+  const syncPlayerState = useCallback(async (addr: string, restoreBoard = true) => {
     const contract = getReadContract();
     const [activeId, best] = await Promise.all([
       contract.activeGameOf(addr),
       contract.highScoreBps(addr),
     ]);
     setHighScoreBps(BigInt(best));
+
+    if (!restoreBoard) {
+      setGame(null);
+      setMultiplierBps(10000n);
+      return null;
+    }
 
     const id = BigInt(activeId);
     if (id === 0n) {
@@ -388,7 +385,7 @@ export default function App() {
     setSelectedTiles([]);
 
     refreshBalances(playerAddress).catch(() => {});
-    syncPlayerState(playerAddress)
+    syncPlayerState(playerAddress, false)
       .then((loaded) => {
         if (
           loaded &&
@@ -510,15 +507,11 @@ export default function App() {
     if (optimisticSafeTiles.includes(tileIndex)) return;
     playClick();
 
-    if (batchMode) {
-      setSelectedTiles((prev) => {
-        if (prev.includes(tileIndex)) return prev.filter((t) => t !== tileIndex);
-        if (prev.length >= 5) return prev;
-        return [...prev, tileIndex];
-      });
-    } else {
-      submitPickMask(1 << tileIndex);
-    }
+    setSelectedTiles((prev) =>
+      prev.includes(tileIndex)
+        ? prev.filter((t) => t !== tileIndex)
+        : [...prev, tileIndex]
+    );
   };
 
   const handleResumePending = async () => {
@@ -669,9 +662,6 @@ export default function App() {
         </div>
 
         <div className="topbar-actions">
-          <button type="button" className="btn-pill btn-icon" onClick={toggleMute} aria-label={muted ? "Unmute sound" : "Mute sound"} title={muted ? "Unmute" : "Mute"}>
-            {muted ? "🔇" : "🔊"}
-          </button>
           <button type="button" className="btn-pill" onClick={() => setShowRules(true)}>
             Rules
           </button>
@@ -787,9 +777,7 @@ export default function App() {
               {buttonTask ??
                 (effectiveSafeCount >= MIN_SAFE_CASHOUT
                   ? `Cash Out ${formatEthShort(currentPayoutWei)} ETH (${formatMultiplier(multiplierBps)})`
-                  : effectiveSafeCount === 1
-                    ? "Clear 1 More Vault to Cash Out"
-                    : "Clear 2 Vaults to Cash Out")}
+                  : "Pick & Unlock a Vault to Cash Out")}
             </button>
           ) : (
             <button
@@ -839,28 +827,6 @@ export default function App() {
                       : `Won ${formatEthShort(currentPayoutWei)} ETH`
                     : "Set wager & tier to play"}
               </div>
-            </div>
-
-            <div className="mode-toggle" role="group" aria-label="Pick mode">
-              <button
-                type="button"
-                className={`mode-btn ${!batchMode ? "active" : ""}`}
-                disabled={isBusy}
-                onClick={() => {
-                  setBatchMode(false);
-                  setSelectedTiles([]);
-                }}
-              >
-                1× Tap
-              </button>
-              <button
-                type="button"
-                className={`mode-btn ${batchMode ? "active" : ""}`}
-                disabled={isBusy}
-                onClick={() => setBatchMode(true)}
-              >
-                Batch (1–5)
-              </button>
             </div>
           </div>
 
@@ -968,7 +934,7 @@ export default function App() {
           )}
           </div>
 
-          {batchMode && isRoundLive && selectedTiles.length > 0 && (
+          {isRoundLive && selectedTiles.length > 0 && (
             <div className="batch-bar">
               <button
                 type="button"
@@ -976,7 +942,7 @@ export default function App() {
                 disabled={isBusy}
                 onClick={() => submitPickMask(indicesToMask(selectedTiles))}
               >
-                Crack {selectedTiles.length} Vault{selectedTiles.length > 1 ? "s" : ""}
+                Unlock {selectedTiles.length} Vault{selectedTiles.length > 1 ? "s" : ""}
               </button>
               <button
                 type="button"
@@ -1131,7 +1097,7 @@ export default function App() {
             <ul className="modal-list">
               <li><strong>Built-In Account Wallet:</strong> Sign in with Email, Google, or Passkey. Your Sepolia wallet is created automatically—no MetaMask popups needed.</li>
               <li><strong>Deposit & Withdraw Anytime:</strong> Tap your ETH balance in the top bar to copy your deposit address or withdraw winnings to any address.</li>
-              <li><strong>1× Tap or Batch (1–5):</strong> Open vaults one by one, or switch to Batch mode to crack up to 5 vaults at the same time in a single move.</li>
+              <li><strong>Select & Unlock:</strong> Tap as many vaults as you want to queue them, then hit <strong>Unlock</strong> to reveal them all at once. Cash out anytime after clearing 1 safe vault.</li>
               <li><strong>Pick a Tier:</strong> Sweet (12.5% traps, 1.12x), Bold (25% traps, 1.30x), or Wild (50% traps, 1.94x).</li>
             </ul>
             <button type="button" className="btn-primary" onClick={() => setShowRules(false)}>

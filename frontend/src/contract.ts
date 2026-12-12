@@ -1,11 +1,11 @@
 import { ethers } from "ethers";
 
-export const CONTRACT_ADDRESS = "0xd5Ee0ACAD1018fAD133317a895E9f18A7BA29ddA";
+export const CONTRACT_ADDRESS = "0x3b1967EE142621D33a37Ba32fC6A08276Cc81dE1";
 export const SEPOLIA_CHAIN_ID = 11155111;
 export const SEPOLIA_RPC = "https://ethereum-sepolia-rpc.publicnode.com";
 export const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
 export const MIN_BET_ETH = 0.0001;
-export const MIN_SAFE_CASHOUT = 2;
+export const MIN_SAFE_CASHOUT = 1;
 
 export const VELVET_VAULT_ABI = [
   "function startGame(uint8 difficulty) external payable returns (uint256 gameId)",
