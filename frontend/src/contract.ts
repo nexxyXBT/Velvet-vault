@@ -1,7 +1,8 @@
 import { ethers } from "ethers";
 
 export const CONTRACT_ADDRESS = "0x5c527BC1d57E730BA9b1b058d00e5C96B565E105";
-export const SEPOLIA_CHAIN_ID_HEX = "0xaa36a7";
+export const SEPOLIA_CHAIN_ID = 11155111;
+export const SEPOLIA_RPC = "https://ethereum-sepolia-rpc.publicnode.com";
 export const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
 export const MIN_BET_ETH = 0.0001;
 
@@ -16,6 +17,8 @@ export const VELVET_VAULT_ABI = [
   "function calculateMultiplierBps(uint8 difficulty, uint8 safeCount) external pure returns (uint256)",
   "function getGame(uint256 gameId) external view returns (address player, uint256 betAmount, uint32 revealedMask, uint32 pendingPickMask, uint8 difficulty, uint8 safeCount, uint8 status, bytes32 boardHandle, bytes32 pendingResultHandle)",
 ] as const;
+
+export const VELVET_VAULT_IFACE = new ethers.Interface(VELVET_VAULT_ABI);
 
 export const DIFFICULTIES = [
   { id: 0, name: "Sweet", trapRate: "12.5%", step: "1.12x", desc: "Low risk · smooth climb" },
@@ -44,39 +47,28 @@ export interface GameState {
   pendingResultHandle: string;
 }
 
-export async function ensureSepoliaNetwork(ethereum: any): Promise<void> {
-  const currentChainId = await ethereum.request({ method: "eth_chainId" });
-  if (currentChainId?.toLowerCase() === SEPOLIA_CHAIN_ID_HEX) return;
+let cachedProvider: ethers.JsonRpcProvider | null = null;
 
-  try {
-    await ethereum.request({
-      method: "wallet_switchEthereumChain",
-      params: [{ chainId: SEPOLIA_CHAIN_ID_HEX }],
-    });
-  } catch (err: any) {
-    if (err?.code === 4902) {
-      await ethereum.request({
-        method: "wallet_addEthereumChain",
-        params: [
-          {
-            chainId: SEPOLIA_CHAIN_ID_HEX,
-            chainName: "Ethereum Sepolia",
-            nativeCurrency: { name: "SepoliaETH", symbol: "ETH", decimals: 18 },
-            rpcUrls: ["https://ethereum-sepolia-rpc.publicnode.com"],
-            blockExplorerUrls: [ETHERSCAN_BASE],
-          },
-        ],
-      });
-    } else {
-      throw err;
-    }
+export function getSepoliaProvider(): ethers.JsonRpcProvider {
+  if (!cachedProvider) {
+    cachedProvider = new ethers.JsonRpcProvider(SEPOLIA_RPC);
+    cachedProvider.pollingInterval = 1000;
   }
+  return cachedProvider;
 }
 
-export function getContract(signerOrProvider: ethers.Signer | ethers.Provider) {
-  return new ethers.Contract(CONTRACT_ADDRESS, VELVET_VAULT_ABI, signerOrProvider);
+export function getReadContract() {
+  return new ethers.Contract(CONTRACT_ADDRESS, VELVET_VAULT_ABI, getSepoliaProvider());
 }
 
 export function formatMultiplier(bps: bigint | number): string {
   return `${(Number(bps) / 10000).toFixed(2)}x`;
+}
+
+export function formatEthShort(wei: bigint | null): string {
+  if (wei === null) return "0.0000";
+  const num = Number(ethers.formatEther(wei));
+  if (num === 0) return "0.0000";
+  if (num < 0.0001) return "<0.0001";
+  return num.toFixed(4);
 }

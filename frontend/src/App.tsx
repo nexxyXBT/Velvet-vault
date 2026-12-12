@@ -1,28 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ethers } from "ethers";
 import {
+  useCreateWallet,
+  usePrivy,
+  useSendTransaction,
+  useWallets,
+} from "@privy-io/react-auth";
+import {
   CONTRACT_ADDRESS,
   DIFFICULTIES,
   ETHERSCAN_BASE,
   MIN_BET_ETH,
+  SEPOLIA_CHAIN_ID,
+  VELVET_VAULT_IFACE,
   type GameState,
   GameStatus,
-  ensureSepoliaNetwork,
+  formatEthShort,
   formatMultiplier,
-  getContract,
+  getReadContract,
+  getSepoliaProvider,
 } from "./contract";
 import { getFheInstance, publicDecryptHandle } from "./fhe";
 import { type TileVisualStatus, VaultTile } from "./components/VaultTile";
-import {
-  formatEthShort,
-  getOrCreateSessionWallet,
-  getSepoliaProvider,
-  sweepSessionWallet,
-} from "./sessionWallet";
-
-function shortAddr(addr: string): string {
-  return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
-}
 
 function maskToIndices(mask: number): number[] {
   const out: number[] = [];
@@ -48,7 +47,7 @@ function friendlyError(err: any, fallback: string): string {
     return `Minimum wager is ${MIN_BET_ETH} ETH.`;
   }
   if (msg.includes("insufficient funds") || msg.includes("too low")) {
-    return "Not enough ETH in balance. Tap +0.01 to top up.";
+    return "Not enough Sepolia ETH. Tap your balance to deposit.";
   }
   if (msg.includes("network") || msg.includes("timeout") || msg.includes("fetch")) {
     return "Connection hiccup. Tap again to retry.";
@@ -56,16 +55,19 @@ function friendlyError(err: any, fallback: string): string {
   return fallback;
 }
 
-const MIN_SESSION_ETH = ethers.parseEther("0.0005");
 const GAS_BUFFER = ethers.parseEther("0.0004");
 
 export default function App() {
-  const [account, setAccount] = useState<string | null>(null);
-  const [walletBalance, setWalletBalance] = useState<bigint | null>(null);
-  const [sessionAddr, setSessionAddr] = useState<string>("");
-  const [sessionBalance, setSessionBalance] = useState<bigint>(0n);
+  const { ready, authenticated, user, login, logout, exportWallet } = usePrivy();
+  const { wallets, ready: walletsReady } = useWallets();
+  const { createWallet } = useCreateWallet();
+  const { sendTransaction } = useSendTransaction();
+
+  const embeddedWallet = wallets.find((w) => w.walletClientType === "privy");
+  const playerAddress = embeddedWallet?.address ?? null;
+
+  const [balance, setBalance] = useState<bigint>(0n);
   const [houseMaxBet, setHouseMaxBet] = useState<bigint>(ethers.parseEther("0.004"));
-  const [useSession, setUseSession] = useState<boolean>(false);
 
   const [betInput, setBetInput] = useState<string>("0.001");
   const [difficulty, setDifficulty] = useState<number>(0);
@@ -82,13 +84,19 @@ export default function App() {
   const [busyMask, setBusyMask] = useState<number>(0);
   const [buttonTask, setButtonTask] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
   const [showRules, setShowRules] = useState(false);
+  const [showCashier, setShowCashier] = useState(false);
+  const [cashierTab, setCashierTab] = useState<"deposit" | "withdraw">("deposit");
+  const [copied, setCopied] = useState(false);
+  const [withdrawTo, setWithdrawTo] = useState("");
+  const [withdrawAmt, setWithdrawAmt] = useState("");
+  const [cashierStatus, setCashierStatus] = useState<string | null>(null);
 
   const bgResolveRef = useRef<Promise<void> | null>(null);
+  const autoCreatingRef = useRef(false);
 
   const isBusy = buttonTask !== null || busyMask !== 0;
-  const activePlayer = useSession && sessionAddr ? sessionAddr : account;
-  const activeBalance = useSession ? sessionBalance : (walletBalance ?? 0n);
 
   const isRoundOver =
     optimisticBusted ||
@@ -119,60 +127,62 @@ export default function App() {
 
   useEffect(() => {
     getFheInstance().catch(() => {});
-    const sw = getOrCreateSessionWallet();
-    setSessionAddr(sw.address);
-    const provider = getSepoliaProvider();
-    const contract = getContract(provider);
-
-    Promise.all([
-      provider.getBalance(sw.address).catch(() => 0n),
-      contract.maxBet().catch(() => ethers.parseEther("0.004")),
-    ]).then(([bal, maxB]) => {
-      setSessionBalance(bal);
-      setHouseMaxBet(BigInt(maxB));
-      if (bal >= MIN_SESSION_ETH) setUseSession(true);
-    });
   }, []);
 
-  const refreshBalances = useCallback(
-    async (mainAddr?: string | null) => {
-      const provider = getSepoliaProvider();
-      const sw = getOrCreateSessionWallet();
-      const contract = getContract(provider);
-      const targetMain = mainAddr !== undefined ? mainAddr : account;
+  useEffect(() => {
+    if (ready && authenticated && walletsReady && !embeddedWallet && !autoCreatingRef.current) {
+      autoCreatingRef.current = true;
+      createWallet()
+        .catch(() => {})
+        .finally(() => {
+          autoCreatingRef.current = false;
+        });
+    }
+  }, [ready, authenticated, walletsReady, embeddedWallet, createWallet]);
 
-      const [sBal, mBal, maxB] = await Promise.all([
-        provider.getBalance(sw.address).catch(() => 0n),
-        targetMain
-          ? provider.getBalance(targetMain).catch(() => null)
-          : Promise.resolve(null),
-        contract.maxBet().catch(() => houseMaxBet),
-      ]);
-      setSessionBalance(sBal);
-      setHouseMaxBet(BigInt(maxB));
-      if (targetMain) setWalletBalance(mBal);
+  const sendSilentTx = useCallback(
+    async (tx: { to: string; data?: string; value?: bigint }) => {
+      if (!playerAddress) throw new Error("Account wallet is still loading.");
+      const { hash } = await sendTransaction(
+        {
+          to: tx.to,
+          data: tx.data,
+          value: tx.value,
+          chainId: SEPOLIA_CHAIN_ID,
+        },
+        {
+          uiOptions: { showWalletUIs: false },
+          address: playerAddress,
+        }
+      );
+      const receipt = await getSepoliaProvider().waitForTransaction(hash, 1);
+      if (receipt && receipt.status === 0) {
+        throw new Error("Transaction reverted onchain.");
+      }
+      return hash;
     },
-    [account, houseMaxBet]
+    [playerAddress, sendTransaction]
   );
 
-  const getMainSigner = useCallback(async () => {
-    const ethereum = (window as any).ethereum;
-    if (!ethereum) throw new Error("Open Velvet Vault in a Web3 wallet browser.");
-    await ensureSepoliaNetwork(ethereum);
-    const provider = new ethers.BrowserProvider(ethereum);
-    return provider.getSigner();
-  }, []);
+  const refreshBalances = useCallback(async (addr?: string | null) => {
+    const target = addr ?? playerAddress;
+    const provider = getSepoliaProvider();
+    const contract = getReadContract();
 
-  const getActiveSigner = useCallback(async (): Promise<ethers.Signer> => {
-    if (useSession) {
-      if (sessionBalance < MIN_SESSION_ETH) {
-        throw new Error("Insufficient funds");
-      }
-      return getOrCreateSessionWallet();
-    }
-    return getMainSigner();
-  }, [useSession, sessionBalance, getMainSigner]);
+    const [bal, maxB] = await Promise.all([
+      target ? provider.getBalance(target).catch(() => 0n) : Promise.resolve(0n),
+      contract.maxBet().catch(() => ethers.parseEther("0.004")),
+    ]);
+    setBalance(bal);
+    setHouseMaxBet(BigInt(maxB));
+  }, [playerAddress]);
 
+  useEffect(() => {
+    if (!showCashier || !playerAddress) return;
+    refreshBalances(playerAddress);
+    const id = window.setInterval(() => refreshBalances(playerAddress), 5000);
+    return () => window.clearInterval(id);
+  }, [showCashier, playerAddress, refreshBalances]);
   const parseGameTuple = (id: bigint, raw: any): GameState => ({
     gameId: id,
     player: raw.player ?? raw[0],
@@ -186,42 +196,37 @@ export default function App() {
     pendingResultHandle: raw.pendingResultHandle ?? raw[8],
   });
 
-  const syncPlayerState = useCallback(
-    async (addr: string, signerOrProvider?: ethers.Signer | ethers.Provider) => {
-      const provider = signerOrProvider ?? getSepoliaProvider();
-      const contract = getContract(provider);
+  const syncPlayerState = useCallback(async (addr: string) => {
+    const contract = getReadContract();
+    const [activeId, best] = await Promise.all([
+      contract.activeGameOf(addr),
+      contract.highScoreBps(addr),
+    ]);
+    setHighScoreBps(BigInt(best));
 
-      const [activeId, best] = await Promise.all([
-        contract.activeGameOf(addr),
-        contract.highScoreBps(addr),
-      ]);
-      setHighScoreBps(BigInt(best));
+    const id = BigInt(activeId);
+    if (id === 0n) {
+      setGame(null);
+      setMultiplierBps(10000n);
+      return null;
+    }
 
-      const id = BigInt(activeId);
-      if (id === 0n) {
-        setGame(null);
-        setMultiplierBps(10000n);
-        return null;
-      }
+    const raw = await contract.getGame(id);
+    const parsed = parseGameTuple(id, raw);
+    setGame(parsed);
+    setDifficulty(parsed.difficulty);
 
-      const raw = await contract.getGame(id);
-      const parsed = parseGameTuple(id, raw);
-      setGame(parsed);
-      setDifficulty(parsed.difficulty);
-
-      if (parsed.status === GameStatus.Busted) {
-        setMultiplierBps(0n);
-      } else {
-        const mult = await contract.calculateMultiplierBps(
-          parsed.difficulty,
-          parsed.safeCount
-        );
-        setMultiplierBps(BigInt(mult));
-      }
-      return parsed;
-    },
-    []
-  );
+    if (parsed.status === GameStatus.Busted) {
+      setMultiplierBps(0n);
+    } else {
+      const mult = await contract.calculateMultiplierBps(
+        parsed.difficulty,
+        parsed.safeCount
+      );
+      setMultiplierBps(BigInt(mult));
+    }
+    return parsed;
+  }, []);
 
   const revealFullBoard = useCallback(async (boardHandle: string) => {
     try {
@@ -233,7 +238,7 @@ export default function App() {
   }, []);
 
   const resolvePending = useCallback(
-    async (currentGame: GameState, pickMask: number, signer: ethers.Signer) => {
+    async (currentGame: GameState, pickMask: number) => {
       const { clearValue, decryptionProof } = await publicDecryptHandle(
         currentGame.pendingResultHandle
       );
@@ -243,9 +248,6 @@ export default function App() {
       const safeIndices = pickedIndices.filter((i) => !trapIndices.includes(i));
       const busted = trapMask !== 0;
 
-      const contract = getContract(signer);
-
-      // Flip the entire batch immediately once KMS returns
       setBusyMask(0);
       setSelectedTiles([]);
 
@@ -258,37 +260,43 @@ export default function App() {
         setOptimisticBusted(true);
         setMultiplierBps(0n);
       } else {
-        contract
+        getReadContract()
           .calculateMultiplierBps(
             currentGame.difficulty,
             currentGame.safeCount + pickedIndices.length
           )
-          .then((m) => setMultiplierBps(BigInt(m)))
+          .then((m: any) => setMultiplierBps(BigInt(m)))
           .catch(() => {});
       }
 
       const settlePromise = (async () => {
         try {
-          const resolveTx = await contract.resolvePick(
+          const data = VELVET_VAULT_IFACE.encodeFunctionData("resolvePick", [
             currentGame.gameId,
             trapMask,
-            decryptionProof
-          );
-          await resolveTx.wait();
-          const addr = await signer.getAddress();
-          const [updated] = await Promise.all([
-            syncPlayerState(addr, signer),
-            refreshBalances(),
+            decryptionProof,
           ]);
-          setOptimisticSafeTiles((prev) => prev.filter((t) => !pickedIndices.includes(t)));
-          if (busted) {
-            setOptimisticBusted(false);
-            setMultiplierBps(0n);
-            const handle = updated?.boardHandle ?? currentGame.boardHandle;
-            if (handle) revealFullBoard(handle);
+          await sendSilentTx({ to: CONTRACT_ADDRESS, data });
+
+          if (playerAddress) {
+            const [updated] = await Promise.all([
+              syncPlayerState(playerAddress),
+              refreshBalances(playerAddress),
+            ]);
+            setOptimisticSafeTiles((prev) =>
+              prev.filter((t) => !pickedIndices.includes(t))
+            );
+            if (busted) {
+              setOptimisticBusted(false);
+              setMultiplierBps(0n);
+              const handle = updated?.boardHandle ?? currentGame.boardHandle;
+              if (handle) revealFullBoard(handle);
+            }
           }
         } catch {
-          setOptimisticSafeTiles((prev) => prev.filter((t) => !pickedIndices.includes(t)));
+          setOptimisticSafeTiles((prev) =>
+            prev.filter((t) => !pickedIndices.includes(t))
+          );
           setOptimisticBusted(false);
         } finally {
           bgResolveRef.current = null;
@@ -296,75 +304,40 @@ export default function App() {
       })();
 
       bgResolveRef.current = settlePromise;
-      if (!useSession) await settlePromise;
     },
-    [refreshBalances, revealFullBoard, syncPlayerState, useSession]
+    [playerAddress, refreshBalances, revealFullBoard, sendSilentTx, syncPlayerState]
   );
 
   useEffect(() => {
-    if (!activePlayer) return;
-    setGame(null);
+    if (!playerAddress) {
+      setGame(null);
+      setBalance(0n);
+      return;
+    }
     setRevealedBoardMask(null);
     setOptimisticSafeTiles([]);
     setOptimisticTrapTiles([]);
     setOptimisticBusted(false);
     setSelectedTiles([]);
-    syncPlayerState(activePlayer)
+
+    refreshBalances(playerAddress).catch(() => {});
+    syncPlayerState(playerAddress)
       .then((loaded) => {
         if (
           loaded &&
           loaded.status === GameStatus.PendingReveal &&
-          loaded.pendingPickMask !== 0 &&
-          useSession &&
-          sessionBalance >= MIN_SESSION_ETH
+          loaded.pendingPickMask !== 0
         ) {
           setBusyMask(loaded.pendingPickMask);
-          resolvePending(
-            loaded,
-            loaded.pendingPickMask,
-            getOrCreateSessionWallet()
-          ).catch(() => setBusyMask(0));
+          resolvePending(loaded, loaded.pendingPickMask).catch(() => setBusyMask(0));
         }
       })
       .catch(() => {});
-  }, [activePlayer, useSession, sessionBalance, syncPlayerState, resolvePending]);
-
-  const connectWallet = useCallback(async () => {
-    setError(null);
-    try {
-      const ethereum = (window as any).ethereum;
-      if (!ethereum) throw new Error("No wallet detected.");
-      const accounts: string[] = await ethereum.request({
-        method: "eth_requestAccounts",
-      });
-      await ensureSepoliaNetwork(ethereum);
-      const addr = ethers.getAddress(accounts[0]);
-      setAccount(addr);
-      await refreshBalances(addr);
-      if (!useSession) await syncPlayerState(addr);
-    } catch (err: any) {
-      setError(friendlyError(err, "Could not connect wallet."));
-    }
-  }, [refreshBalances, syncPlayerState, useSession]);
-
-  useEffect(() => {
-    const ethereum = (window as any).ethereum;
-    if (!ethereum) return;
-    ethereum
-      .request({ method: "eth_accounts" })
-      .then((accs: string[]) => {
-        if (accs?.[0]) {
-          const addr = ethers.getAddress(accs[0]);
-          setAccount(addr);
-          refreshBalances(addr).catch(() => {});
-        }
-      })
-      .catch(() => {});
-  }, [refreshBalances]);
+  }, [playerAddress, refreshBalances, syncPlayerState, resolvePending]);
 
   const adjustBet = (mode: "half" | "double" | "max") => {
     const curr = parseFloat(betInput) || MIN_BET_ETH;
-    const maxUserWei = activeBalance > GAS_BUFFER ? activeBalance - GAS_BUFFER : 0n;
+    const maxUserWei = balance > GAS_BUFFER ? balance - GAS_BUFFER : 0n;
     const capWei = maxUserWei < houseMaxBet ? maxUserWei : houseMaxBet;
     const capEth = Math.max(MIN_BET_ETH, Number(ethers.formatEther(capWei)));
 
@@ -376,49 +349,17 @@ export default function App() {
     setBetInput(Number(next.toFixed(4)).toString());
   };
 
-  const handleFundSession = async () => {
-    setError(null);
-    setButtonTask("Topping up...");
-    try {
-      const signer = await getMainSigner();
-      const mainAddr = await signer.getAddress();
-      setAccount(mainAddr);
-      const sw = getOrCreateSessionWallet();
-      const tx = await signer.sendTransaction({
-        to: sw.address,
-        value: ethers.parseEther("0.01"),
-      });
-      await tx.wait();
-      await refreshBalances(mainAddr);
-      setUseSession(true);
-    } catch (err: any) {
-      setError(friendlyError(err, "Top up canceled."));
-    } finally {
-      setButtonTask(null);
-    }
-  };
-
-  const handleWithdrawSession = async () => {
-    if (!account) {
-      setError("Connect your wallet first to withdraw.");
-      return;
-    }
-    setError(null);
-    setButtonTask("Withdrawing...");
-    try {
-      if (bgResolveRef.current) await bgResolveRef.current;
-      await sweepSessionWallet(account);
-      await refreshBalances(account);
-      setUseSession(false);
-    } catch (err: any) {
-      setError(friendlyError(err, "Could not withdraw balance."));
-    } finally {
-      setButtonTask(null);
-    }
-  };
-
   const handleStartGame = async () => {
     setError(null);
+    if (!authenticated) {
+      login();
+      return;
+    }
+    if (!playerAddress) {
+      setError("Setting up your account wallet...");
+      return;
+    }
+
     const parsedNum = parseFloat(betInput);
     if (!Number.isFinite(parsedNum) || parsedNum < MIN_BET_ETH) {
       setError(`Minimum wager is ${MIN_BET_ETH} ETH.`);
@@ -427,6 +368,12 @@ export default function App() {
     const betWei = ethers.parseEther(parsedNum.toFixed(6));
     if (betWei > houseMaxBet) {
       setError(`Max wager right now is ${formatEthShort(houseMaxBet)} ETH.`);
+      return;
+    }
+    if (balance < betWei + GAS_BUFFER) {
+      setShowCashier(true);
+      setCashierTab("deposit");
+      setError("Deposit Sepolia ETH to your account balance to play.");
       return;
     }
 
@@ -439,13 +386,12 @@ export default function App() {
       setOptimisticBusted(false);
       setSelectedTiles([]);
 
-      const signer = await getActiveSigner();
-      const addr = await signer.getAddress();
-      if (!useSession) setAccount(addr);
-      const contract = getContract(signer);
-      const tx = await contract.startGame(difficulty, { value: betWei });
-      await tx.wait();
-      await Promise.all([syncPlayerState(addr, signer), refreshBalances()]);
+      const data = VELVET_VAULT_IFACE.encodeFunctionData("startGame", [difficulty]);
+      await sendSilentTx({ to: CONTRACT_ADDRESS, data, value: betWei });
+      await Promise.all([
+        syncPlayerState(playerAddress),
+        refreshBalances(playerAddress),
+      ]);
     } catch (err: any) {
       setError(friendlyError(err, "Could not open a new vault."));
     } finally {
@@ -459,19 +405,18 @@ export default function App() {
     setBusyMask(pickMask);
     try {
       if (bgResolveRef.current) await bgResolveRef.current;
-      const signer = await getActiveSigner();
-      const contract = getContract(signer);
+      const data = VELVET_VAULT_IFACE.encodeFunctionData("pickTiles", [
+        game.gameId,
+        pickMask,
+      ]);
+      await sendSilentTx({ to: CONTRACT_ADDRESS, data });
 
-      const pickTx = await contract.pickTiles(game.gameId, pickMask);
-      await pickTx.wait();
-
-      // Single fast RPC read to grab the new handle immediately
-      const raw = await contract.getGame(game.gameId);
+      const raw = await getReadContract().getGame(game.gameId);
       const pendingGame = parseGameTuple(game.gameId, raw);
       setGame(pendingGame);
 
       if (pendingGame.status === GameStatus.PendingReveal) {
-        await resolvePending(pendingGame, pickMask, signer);
+        await resolvePending(pendingGame, pickMask);
       } else {
         setBusyMask(0);
       }
@@ -502,8 +447,7 @@ export default function App() {
     setError(null);
     setBusyMask(game.pendingPickMask);
     try {
-      const signer = await getActiveSigner();
-      await resolvePending(game, game.pendingPickMask, signer);
+      await resolvePending(game, game.pendingPickMask);
     } catch (err: any) {
       setBusyMask(0);
       setError(friendlyError(err, "Could not finish unlocking. Try again."));
@@ -511,19 +455,17 @@ export default function App() {
   };
 
   const handleCashOut = async () => {
-    if (!game || isBusy || !isRoundLive || effectiveSafeCount === 0) return;
+    if (!game || !playerAddress || isBusy || !isRoundLive || effectiveSafeCount === 0) return;
     setError(null);
     setButtonTask("Cashing Out...");
     try {
       if (bgResolveRef.current) await bgResolveRef.current;
-      const signer = await getActiveSigner();
-      const addr = await signer.getAddress();
-      const contract = getContract(signer);
-      const tx = await contract.cashOut(game.gameId);
-      await tx.wait();
+      const data = VELVET_VAULT_IFACE.encodeFunctionData("cashOut", [game.gameId]);
+      await sendSilentTx({ to: CONTRACT_ADDRESS, data });
+
       const [updated] = await Promise.all([
-        syncPlayerState(addr, signer),
-        refreshBalances(),
+        syncPlayerState(playerAddress),
+        refreshBalances(playerAddress),
       ]);
       const handle = updated?.boardHandle ?? game.boardHandle;
       if (handle) revealFullBoard(handle);
@@ -531,6 +473,42 @@ export default function App() {
       setError(friendlyError(err, "Cash out failed. Try again."));
     } finally {
       setButtonTask(null);
+    }
+  };
+
+  const handleCopyAddress = async () => {
+    if (!playerAddress) return;
+    await navigator.clipboard.writeText(playerAddress).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  const handleWithdraw = async () => {
+    setCashierStatus(null);
+    if (!ethers.isAddress(withdrawTo.trim())) {
+      setCashierStatus("Enter a valid 0x destination address.");
+      return;
+    }
+    const amtNum = parseFloat(withdrawAmt);
+    if (!Number.isFinite(amtNum) || amtNum <= 0) {
+      setCashierStatus("Enter a valid ETH amount.");
+      return;
+    }
+    const amtWei = ethers.parseEther(amtNum.toFixed(6));
+    if (amtWei > balance) {
+      setCashierStatus("Amount exceeds your balance.");
+      return;
+    }
+
+    setCashierStatus("Sending withdrawal...");
+    try {
+      if (bgResolveRef.current) await bgResolveRef.current;
+      await sendSilentTx({ to: withdrawTo.trim(), value: amtWei });
+      await refreshBalances(playerAddress);
+      setWithdrawAmt("");
+      setCashierStatus("Withdrawal confirmed.");
+    } catch (err: any) {
+      setCashierStatus(friendlyError(err, "Withdrawal failed."));
     }
   };
 
@@ -563,21 +541,33 @@ export default function App() {
   };
 
   const activeTier = DIFFICULTIES[game && isRoundLive ? game.difficulty : difficulty];
-  const hasSessionFunds = sessionBalance >= MIN_SESSION_ETH;
-
+  const accountLabel =
+    user?.email?.address ?? user?.google?.email ?? "Velvet Account";
   return (
     <div className="app-shell">
       <header className="topbar">
-        <button type="button" className="btn-pill wallet-pill" onClick={connectWallet}>
-          {account ? (
-            <>
-              <span className="eth-badge">{formatEthShort(walletBalance)} ETH</span>
-              <span className="wallet-addr">{shortAddr(account)}</span>
-            </>
-          ) : (
-            "Connect"
-          )}
-        </button>
+        {authenticated ? (
+          <button
+            type="button"
+            className="btn-pill wallet-pill"
+            onClick={() => {
+              setCashierStatus(null);
+              setShowCashier(true);
+            }}
+          >
+            <span className="eth-badge">{formatEthShort(balance)} ETH</span>
+            <span className="wallet-addr">Cashier</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn-pill"
+            disabled={!ready}
+            onClick={login}
+          >
+            Sign In
+          </button>
+        )}
 
         <div className="brand">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -606,48 +596,6 @@ export default function App() {
             <div className="stat-cell">
               <div className="stat-label">Best Run</div>
               <div className="stat-val">{formatMultiplier(highScoreBps)}</div>
-            </div>
-          </div>
-
-          <div className="fast-bar">
-            <div className="fast-info">
-              <span className="fast-title">
-                <span className={`fast-dot ${useSession && hasSessionFunds ? "on" : ""}`} />
-                Instant Play
-              </span>
-              <span className="fast-bal">
-                Balance: {formatEthShort(sessionBalance)} ETH
-              </span>
-            </div>
-            <div className="fast-actions">
-              {hasSessionFunds && (
-                <button
-                  type="button"
-                  className={`btn-mini ${useSession ? "on" : ""}`}
-                  disabled={isBusy}
-                  onClick={() => setUseSession((v) => !v)}
-                >
-                  {useSession ? "ON" : "OFF"}
-                </button>
-              )}
-              <button
-                type="button"
-                className="btn-mini"
-                disabled={isBusy}
-                onClick={handleFundSession}
-              >
-                +0.01
-              </button>
-              {sessionBalance > ethers.parseEther("0.0003") && (
-                <button
-                  type="button"
-                  className="btn-mini"
-                  disabled={isBusy}
-                  onClick={handleWithdrawSession}
-                >
-                  Withdraw
-                </button>
-              )}
             </div>
           </div>
 
@@ -717,9 +665,13 @@ export default function App() {
 
           {error && <div className="error-box">{error}</div>}
 
-          {!activePlayer ? (
-            <button type="button" className="btn-primary" onClick={connectWallet}>
-              Connect Wallet
+          {!authenticated ? (
+            <button type="button" className="btn-primary" disabled={!ready} onClick={login}>
+              Sign In to Play
+            </button>
+          ) : !playerAddress ? (
+            <button type="button" className="btn-primary" disabled>
+              Setting Up Account...
             </button>
           ) : isPendingOnchain ? (
             <button
@@ -861,6 +813,122 @@ export default function App() {
         </section>
       </main>
 
+      {showCashier && (
+        <div className="modal-backdrop" onClick={() => setShowCashier(false)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h2>Account Cashier</h2>
+              <button type="button" className="btn-pill" onClick={() => setShowCashier(false)}>
+                Close
+              </button>
+            </div>
+
+            <div className="stat-cell">
+              <div className="stat-label">{accountLabel}</div>
+              <div className="stat-val">{formatEthShort(balance)} ETH</div>
+            </div>
+
+            <div className="cashier-tabs">
+              <button
+                type="button"
+                className={`cashier-tab ${cashierTab === "deposit" ? "active" : ""}`}
+                onClick={() => {
+                  setCashierTab("deposit");
+                  setCashierStatus(null);
+                }}
+              >
+                Deposit
+              </button>
+              <button
+                type="button"
+                className={`cashier-tab ${cashierTab === "withdraw" ? "active" : ""}`}
+                onClick={() => {
+                  setCashierTab("withdraw");
+                  setCashierStatus(null);
+                }}
+              >
+                Withdraw
+              </button>
+            </div>
+
+            {cashierTab === "deposit" ? (
+              <>
+                <div className="cashier-field">
+                  <span className="cashier-label">Your Sepolia Deposit Address</span>
+                  <div className="addr-box">{playerAddress ?? "Generating..."}</div>
+                </div>
+                <p className="cashier-note">
+                  Send Sepolia ETH from any wallet or faucet to this address. Your balance refreshes automatically every few seconds.
+                </p>
+                <button type="button" className="btn-primary" onClick={handleCopyAddress}>
+                  {copied ? "Address Copied" : "Copy Deposit Address"}
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="cashier-field">
+                  <span className="cashier-label">Destination Address</span>
+                  <input
+                    type="text"
+                    placeholder="0x..."
+                    value={withdrawTo}
+                    onChange={(e) => setWithdrawTo(e.target.value)}
+                    className="cashier-input"
+                  />
+                </div>
+                <div className="cashier-field">
+                  <span className="cashier-label">Amount (ETH)</span>
+                  <div className="wager-row">
+                    <input
+                      type="number"
+                      step="0.0001"
+                      placeholder="0.005"
+                      value={withdrawAmt}
+                      onChange={(e) => setWithdrawAmt(e.target.value)}
+                      className="cashier-input"
+                    />
+                    <button
+                      type="button"
+                      className="btn-mini"
+                      onClick={() => {
+                        const maxSend = balance > GAS_BUFFER ? balance - GAS_BUFFER : 0n;
+                        setWithdrawAmt(Number(ethers.formatEther(maxSend)).toFixed(4));
+                      }}
+                    >
+                      Max
+                    </button>
+                  </div>
+                </div>
+                {cashierStatus && <p className="cashier-note">{cashierStatus}</p>}
+                <button type="button" className="btn-primary" onClick={handleWithdraw}>
+                  Withdraw ETH
+                </button>
+              </>
+            )}
+
+            <div className="cashier-foot">
+              <button
+                type="button"
+                className="btn-mini"
+                onClick={() => exportWallet().catch(() => {})}
+              >
+                Export Key
+              </button>
+              <button
+                type="button"
+                className="btn-mini"
+                onClick={async () => {
+                  await logout();
+                  setShowCashier(false);
+                }}
+              >
+                Log Out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showRules && (
         <div className="modal-backdrop" onClick={() => setShowRules(false)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
@@ -871,8 +939,8 @@ export default function App() {
               </button>
             </div>
             <ul className="modal-list">
-              <li><strong>Set Your Wager:</strong> Stake any ETH amount from {MIN_BET_ETH} ETH up to the house max. Hit a trap and your stake goes to the vault; cash out to collect your multiplied payout.</li>
-              <li><strong>Instant Play:</strong> Tap +0.01 to top up your Play Balance for popup-free rounds. Withdraw anytime.</li>
+              <li><strong>Built-In Account Wallet:</strong> Sign in with Email, Google, or Passkey. Your Sepolia wallet is created automatically—no MetaMask popups needed.</li>
+              <li><strong>Deposit & Withdraw Anytime:</strong> Tap your ETH balance in the top bar to copy your deposit address or withdraw winnings to any address.</li>
               <li><strong>1× Tap or Batch (1–5):</strong> Open vaults one by one, or switch to Batch mode to crack up to 5 vaults at the same time in a single move.</li>
               <li><strong>Pick a Tier:</strong> Sweet (12.5% traps, 1.12x), Bold (25% traps, 1.30x), or Wild (50% traps, 1.94x).</li>
             </ul>

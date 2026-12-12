@@ -823,3 +823,85 @@ button:disabled { opacity: 0.48; cursor: not-allowed; }
   gap: 8px;
   margin-top: 10px;
 }
+
+/* Privy Cashier / Wallet Modal */
+.cashier-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: #14050c;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+
+.cashier-tab {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 8px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.cashier-tab.active {
+  background: var(--pink);
+  color: #fff;
+}
+
+.addr-box {
+  background: #14050c;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  padding: 10px;
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  word-break: break-all;
+  color: var(--text);
+}
+
+.cashier-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cashier-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.cashier-input {
+  width: 100%;
+  background: #14050c;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 9px 10px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  outline: none;
+  box-sizing: border-box;
+}
+.cashier-input:focus {
+  border-color: var(--pink-hi);
+}
+
+.cashier-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.cashier-note {
+  font-size: 0.74rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
