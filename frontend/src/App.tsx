@@ -90,7 +90,7 @@ export default function App() {
       const { clearValue } = await publicDecryptHandle(boardHandle);
       setRevealedBoardMask(Number(BigInt(clearValue as any)));
     } catch {
-      // User can retry via Verify Board button if relayer timed out
+      // User can retry via Verify button
     }
   }, []);
 
@@ -171,7 +171,7 @@ export default function App() {
 
     setError(null);
     setBusyTile(tileIndex);
-    setActionLabel(`Unlocking vault #${tileIndex + 1}...`);
+    setActionLabel(`Unlocking #${tileIndex + 1}...`);
     try {
       const signer = await getSigner();
       const addr = await signer.getAddress();
@@ -196,7 +196,7 @@ export default function App() {
     if (!game || !isPendingOnchain || isWorking) return;
     setError(null);
     setBusyTile(game.pendingTile);
-    setActionLabel(`Unlocking vault #${game.pendingTile + 1}...`);
+    setActionLabel(`Unlocking #${game.pendingTile + 1}...`);
     try {
       const signer = await getSigner();
       await resolvePending(game, game.pendingTile, signer);
@@ -252,41 +252,26 @@ export default function App() {
 
   const activeTier = DIFFICULTIES[game && isRoundLive ? game.difficulty : difficulty];
 
-  const boardSubtitle = actionLabel
-    ? actionLabel
-    : isPendingOnchain
-      ? `Vault #${game.pendingTile + 1} is mid-unlock.`
-      : isRoundLive
-        ? `${activeTier.name} tier · ${game.safeCount} cleared · pick a vault or cash out`
-        : game?.status === GameStatus.Busted
-          ? "Trap triggered. Full board decrypted for audit."
-          : game?.status === GameStatus.CashedOut
-            ? `Cashed out at ${formatMultiplier(multiplierBps)}.`
-            : "Select a tier and open a vault to begin.";
-
   return (
     <div className="app-shell">
       <header className="topbar">
-        <div className="brand">
-          <div className="brand-mark" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-              <rect x="4" y="10" width="16" height="11" rx="2.5" stroke="#fff" strokeWidth="2.2" />
-              <path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" />
-              <circle cx="12" cy="15.5" r="1.6" fill="#fff" />
-            </svg>
-          </div>
-          <div>
-            <h1>Velvet Vault</h1>
-            <p>Encrypted 5x5 grid on Sepolia</p>
-          </div>
+        <div className="top-left">
+          <button type="button" className="btn-pill" onClick={connectWallet}>
+            {account ? shortAddr(account) : "Connect"}
+          </button>
         </div>
 
-        <div className="top-actions">
-          <button type="button" className="btn-ghost" onClick={() => setShowRules(true)}>
+        <div className="brand">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M3 5L9.5 19L12 13.5L14.5 19L21 5" stroke="#FF6AA6" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M7.5 5L12 14.5L16.5 5" stroke="#E83B7F" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <h1>Velvet Vault</h1>
+        </div>
+
+        <div className="top-right">
+          <button type="button" className="btn-pill" onClick={() => setShowRules(true)}>
             Rules
-          </button>
-          <button type="button" className="btn-wallet" onClick={connectWallet}>
-            {account ? shortAddr(account) : "Connect"}
           </button>
         </div>
       </header>
@@ -296,7 +281,7 @@ export default function App() {
           <div className="stat-grid">
             <div className="stat-cell">
               <div className="stat-label">Multiplier</div>
-              <div className="stat-val accent">
+              <div className="stat-val">
                 {game?.status === GameStatus.Busted ? "0.00x" : formatMultiplier(multiplierBps)}
               </div>
             </div>
@@ -307,8 +292,8 @@ export default function App() {
           </div>
 
           <div>
-            <div className="section-label">Risk Tier</div>
-            <div className="tier-list">
+            <div className="section-label">Difficulty Tier</div>
+            <div className="tier-grid">
               {DIFFICULTIES.map((tier) => (
                 <button
                   key={tier.id}
@@ -317,11 +302,8 @@ export default function App() {
                   className={`tier-btn ${difficulty === tier.id ? "selected" : ""}`}
                   onClick={() => setDifficulty(tier.id)}
                 >
-                  <div className="tier-head">
-                    <span className="tier-name">{tier.name}</span>
-                    <span className="tier-meta">{tier.trapRate} traps · {tier.step}</span>
-                  </div>
-                  <div className="tier-desc">{tier.desc}</div>
+                  <span className="tier-name">{tier.name}</span>
+                  <span className="tier-meta">{tier.trapRate} · {tier.step}</span>
                 </button>
               ))}
             </div>
@@ -358,7 +340,7 @@ export default function App() {
             >
               {game.safeCount > 0
                 ? `Cash Out ${formatMultiplier(multiplierBps)}`
-                : "Pick a Vault to Start"}
+                : "Pick a Vault"}
             </button>
           ) : (
             <button
@@ -367,27 +349,29 @@ export default function App() {
               disabled={isWorking}
               onClick={handleStartGame}
             >
-              {isRoundOver ? "Play Again" : "Enter Velvet Vault"}
+              Start New Vault
             </button>
           )}
 
           {isRoundOver && revealedBoardMask === null && game?.boardHandle && (
             <button
               type="button"
-              className="btn-ghost"
+              className="btn-secondary"
               disabled={isWorking}
               onClick={() => revealFullBoard(game.boardHandle)}
             >
-              Audit Full Board
+              Verify Full Encrypted Board
             </button>
           )}
         </section>
 
         <section className="card">
           <div className="board-head">
-            <div>
-              <div className="board-title">Vault Floor</div>
-              <div className="board-sub">{boardSubtitle}</div>
+            <div className="board-title">
+              {game ? `Vault #${game.gameId.toString()}` : "Vault #1"}
+            </div>
+            <div className="board-sub">
+              {isRoundLive ? `${activeTier.name} · ${game.safeCount} cleared` : "5x5 Encrypted Grid"}
             </div>
           </div>
 
@@ -413,15 +397,14 @@ export default function App() {
           </div>
 
           <div className="board-foot">
-            <span>
-              {game ? `Round #${game.gameId.toString()}` : "Ready"}
-            </span>
+            <span>{game ? `Round #${game.gameId.toString()}` : "Sepolia"}</span>
+            <span>·</span>
             <a
               href={`${ETHERSCAN_BASE}/address/${CONTRACT_ADDRESS}`}
               target="_blank"
               rel="noreferrer"
             >
-              Sepolia Contract
+              Sepolia Contract ↗
             </a>
           </div>
         </section>
@@ -432,15 +415,15 @@ export default function App() {
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h2>How to Play</h2>
-              <button type="button" className="btn-ghost" onClick={() => setShowRules(false)}>
+              <button type="button" className="btn-pill" onClick={() => setShowRules(false)}>
                 Close
               </button>
             </div>
             <ul className="modal-list">
-              <li><strong>Pick a Risk Tier:</strong> Sweet (12.5% traps, 1.12x), Bold (25% traps, 1.30x), or Wild (50% traps, 1.94x).</li>
-              <li><strong>Crack Vaults:</strong> Every safe vault multiplies your payout. Hit a trap and the round ends at 0.00x.</li>
+              <li><strong>Pick a Tier:</strong> Sweet (12.5% traps, 1.12x), Bold (25% traps, 1.30x), or Wild (50% traps, 1.94x).</li>
+              <li><strong>Open Vaults:</strong> Safe vaults multiply your payout. Hit a trap and the round ends at 0.00x.</li>
               <li><strong>Cash Out Anytime:</strong> Lock in your multiplier after clearing at least one safe vault.</li>
-              <li><strong>Encrypted Fairness:</strong> Trap positions stay encrypted onchain until you pick a tile, and the full 5x5 board decrypts when the round ends.</li>
+              <li><strong>Encrypted Fairness:</strong> Trap positions stay encrypted onchain until picked, and the full board decrypts when the round ends.</li>
             </ul>
             <button type="button" className="btn-primary" onClick={() => setShowRules(false)}>
               Back to Vault
