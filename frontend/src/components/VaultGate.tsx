@@ -37,6 +37,28 @@ function BrandLockup() {
   );
 }
 
+function TopMascot() {
+  return (
+    <img
+      src="/assets/mascot.webp"
+      alt=""
+      draggable={false}
+      style={{
+        position: "absolute",
+        top: "-54px",
+        left: "50%",
+        transform: "translateX(-50%)",
+        width: "76px",
+        height: "76px",
+        objectFit: "contain",
+        filter: "drop-shadow(0 0 14px rgba(236, 47, 132, 0.55))",
+        pointerEvents: "none",
+        zIndex: 5,
+      }}
+    />
+  );
+}
+
 export function VaultGate({ children }: VaultGateProps) {
   const { ready, authenticated, login } = usePrivy();
   const { wallets, ready: walletsReady } = useWallets();
@@ -130,13 +152,14 @@ export function VaultGate({ children }: VaultGateProps) {
   if (!ready) {
     return (
       <div className="gate-shell">
-        <div className="gate-card loader-card">
+        <div className="gate-card loader-card" style={{ position: "relative", overflow: "visible", marginTop: "32px" }}>
+          <TopMascot />
           <div className="gate-brand">
             <BrandLockup />
           </div>
           <div className="loader-dial-wrap">
             <div className="loader-ring" />
-            <img src="/assets/mascot.webp" alt="" className="loader-mascot-img" draggable={false} />
+            <img src="/assets/vault-locked.jpg" alt="" className="loader-core-img" />
           </div>
         </div>
       </div>
@@ -146,7 +169,8 @@ export function VaultGate({ children }: VaultGateProps) {
   if (!authenticated) {
     return (
       <div className="gate-shell">
-        <div className="gate-card">
+        <div className="gate-card" style={{ position: "relative", overflow: "visible", marginTop: "32px" }}>
+          <TopMascot />
           <div className="gate-brand">
             <BrandLockup />
           </div>
@@ -174,12 +198,13 @@ export function VaultGate({ children }: VaultGateProps) {
   if (!entered) {
     return (
       <div className="gate-shell">
-        <div className="gate-card loader-card">
+        <div className="gate-card loader-card" style={{ position: "relative", overflow: "visible", marginTop: "32px" }}>
+          <TopMascot />
           <h2 className="loader-title">ENTERING VAULT...</h2>
 
           <div className="loader-dial-wrap">
             <div className="loader-ring" />
-            <img src="/assets/mascot.webp" alt="" className="loader-mascot-img" draggable={false} />
+            <img src="/assets/vault-locked.jpg" alt="" className="loader-core-img" />
           </div>
 
           <div className="loader-bar-row">
