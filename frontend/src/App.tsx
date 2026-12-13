@@ -93,6 +93,13 @@ function formatCompactEth(wei: bigint): string {
   return num.toFixed(6).replace(/\.?0+$/, "");
 }
 
+function formatUsd(wei: bigint, ethUsd: number): string {
+  const usd = Number(ethers.formatEther(wei)) * ethUsd;
+  if (!Number.isFinite(usd) || usd <= 0) return "$0.00";
+  if (usd < 0.01) return "<$0.01";
+  return `$${usd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
 export default function App() {
   const { ready, authenticated, user, login, logout, exportWallet } = usePrivy();
   const { wallets, ready: walletsReady } = useWallets();
@@ -106,6 +113,55 @@ export default function App() {
   const [houseMaxBet, setHouseMaxBet] = useState<bigint>(ethers.parseEther("0.004"));
 
   const [betInput, setBetInput] = useState<string>("0.001");
+  const [betCurrency, setBetCurrency] = useState<"ETH" | "USD">("ETH");
+  const [ethUsdPrice, setEthUsdPrice] = useState<number | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const fetchPrice = async () => {
+      try {
+        const res = await fetch("https://api.coinbase.com/v2/prices/ETH-USD/spot");
+        if (res.ok) {
+          const data = await res.json();
+          const price = parseFloat(data?.data?.amount);
+          if (active && Number.isFinite(price) && price > 0) {
+            setEthUsdPrice(price);
+            return;
+          }
+        }
+      } catch {}
+      try {
+        const res = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd");
+        if (res.ok) {
+          const data = await res.json();
+          const price = Number(data?.ethereum?.usd);
+          if (active && Number.isFinite(price) && price > 0) {
+            setEthUsdPrice(price);
+          }
+        }
+      } catch {}
+    };
+    fetchPrice();
+    const id = window.setInterval(fetchPrice, 60000);
+    return () => {
+      active = false;
+      window.clearInterval(id);
+    };
+  }, []);
+
+  const switchBetCurrency = (next: "ETH" | "USD") => {
+    if (next === betCurrency) return;
+    if (next === "USD" && !ethUsdPrice) return;
+    const curr = parseFloat(betInput);
+    if (ethUsdPrice && Number.isFinite(curr) && curr > 0) {
+      if (next === "USD") {
+        setBetInput((curr * ethUsdPrice).toFixed(2));
+      } else {
+        setBetInput(Number((curr / ethUsdPrice).toFixed(5)).toString());
+      }
+    }
+    setBetCurrency(next);
+  };
   const [difficulty, setDifficulty] = useState<number>(0);
   const [selectedTiles, setSelectedTiles] = useState<number[]>([]);
 
@@ -552,11 +608,23 @@ export default function App() {
   }, [playerAddress, refreshBalances, syncPlayerState, resolvePending]);
 
   const adjustBet = (mode: "half" | "double" | "max") => {
-    const curr = parseFloat(betInput) || MIN_BET_ETH;
     const maxUserWei = balance > GAS_BUFFER ? balance - GAS_BUFFER : 0n;
     const capWei = maxUserWei < houseMaxBet ? maxUserWei : houseMaxBet;
     const capEth = Math.max(MIN_BET_ETH, Number(ethers.formatEther(capWei)));
 
+    if (betCurrency === "USD" && ethUsdPrice) {
+      const minUsd = MIN_BET_ETH * ethUsdPrice;
+      const capUsd = capEth * ethUsdPrice;
+      const curr = parseFloat(betInput) || minUsd;
+      let next = curr;
+      if (mode === "half") next = Math.max(minUsd, curr / 2);
+      if (mode === "double") next = Math.min(capUsd, curr * 2);
+      if (mode === "max") next = capUsd;
+      setBetInput(next.toFixed(2));
+      return;
+    }
+
+    const curr = parseFloat(betInput) || MIN_BET_ETH;
     let next = curr;
     if (mode === "half") next = Math.max(MIN_BET_ETH, curr / 2);
     if (mode === "double") next = Math.min(capEth, curr * 2);
@@ -576,14 +644,23 @@ export default function App() {
       return;
     }
 
-    const parsedNum = parseFloat(betInput);
+    const rawNum = parseFloat(betInput);
+    const parsedNum = betCurrency === "USD" && ethUsdPrice ? rawNum / ethUsdPrice : rawNum;
     if (!Number.isFinite(parsedNum) || parsedNum < MIN_BET_ETH) {
-      setError(`Minimum wager is ${MIN_BET_ETH} ETH.`);
+      setError(
+        betCurrency === "USD" && ethUsdPrice
+          ? `Minimum wager is $${(MIN_BET_ETH * ethUsdPrice).toFixed(2)}.`
+          : `Minimum wager is ${MIN_BET_ETH} ETH.`
+      );
       return;
     }
     const betWei = ethers.parseEther(parsedNum.toFixed(6));
     if (betWei > houseMaxBet) {
-      setError(`Max wager right now is ${formatEthShort(houseMaxBet)} ETH.`);
+      setError(
+        betCurrency === "USD" && ethUsdPrice
+          ? `Max wager right now is ${formatUsd(houseMaxBet, ethUsdPrice)}.`
+          : `Max wager right now is ${formatEthShort(houseMaxBet)} ETH.`
+      );
       return;
     }
     if (balance < betWei + GAS_BUFFER) {
@@ -853,9 +930,45 @@ export default function App() {
               setCashierStatus(null);
               setShowCashier(true);
             }}
+            aria-label="Open wallet cashier"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "8px",
+              padding: "4px 5px 4px 11px",
+              background: "rgba(26, 11, 22, 0.88)",
+              border: "1px solid rgba(255, 255, 255, 0.14)",
+              borderRadius: "999px",
+            }}
           >
-            <span className="eth-badge">{formatEthShort(balance)} ETH</span>
-            <span className="wallet-addr">Cashier</span>
+            <span
+              style={{
+                fontVariantNumeric: "tabular-nums",
+                fontWeight: 600,
+                fontSize: "0.82rem",
+                color: "#f9edf4",
+                letterSpacing: "0.01em",
+              }}
+            >
+              {ethUsdPrice ? formatUsd(balance, ethUsdPrice) : `${formatEthShort(balance)} ETH`}
+            </span>
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: "22px",
+                height: "22px",
+                borderRadius: "999px",
+                background: "linear-gradient(135deg, #ff4d9e, #c81d77)",
+                color: "#fff",
+              }}
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+            </span>
           </button>
         ) : (
           <button
@@ -943,22 +1056,66 @@ export default function App() {
 
           <div className="wager-box">
             <div className="wager-head">
-              <span>Wager Amount</span>
-              <span className="wager-max-note">Max {formatEthShort(houseMaxBet)} ETH</span>
+              <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+                <span>Wager Amount</span>
+                <div
+                  style={{
+                    display: "inline-flex",
+                    background: "rgba(255, 255, 255, 0.06)",
+                    border: "1px solid rgba(255, 255, 255, 0.1)",
+                    borderRadius: "7px",
+                    padding: "2px",
+                  }}
+                >
+                  {(["ETH", "USD"] as const).map((unit) => {
+                    const active = betCurrency === unit;
+                    const disabledUnit = isRoundLive || isBusy || (unit === "USD" && !ethUsdPrice);
+                    return (
+                      <button
+                        key={unit}
+                        type="button"
+                        disabled={disabledUnit}
+                        onClick={() => switchBetCurrency(unit)}
+                        style={{
+                          border: "none",
+                          borderRadius: "5px",
+                          padding: "2px 7px",
+                          fontSize: "0.7rem",
+                          fontWeight: 600,
+                          cursor: disabledUnit ? "not-allowed" : "pointer",
+                          background: active ? "rgba(255, 77, 158, 0.25)" : "transparent",
+                          color: active ? "#ff79b8" : "rgba(249, 237, 244, 0.55)",
+                        }}
+                      >
+                        {unit === "USD" ? "$" : "ETH"}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <span className="wager-max-note">
+                Max {betCurrency === "USD" && ethUsdPrice ? formatUsd(houseMaxBet, ethUsdPrice) : `${formatEthShort(houseMaxBet)} ETH`}
+              </span>
             </div>
             <div className="wager-row">
               <div className="wager-input-wrap">
                 <input
                   type="number"
-                  step="0.0001"
-                  min={MIN_BET_ETH}
+                  step={betCurrency === "USD" ? "0.5" : "0.0001"}
+                  min={betCurrency === "USD" && ethUsdPrice ? Number((MIN_BET_ETH * ethUsdPrice).toFixed(2)) : MIN_BET_ETH}
                   disabled={isRoundLive || isBusy}
-                  value={isRoundLive && game ? ethers.formatEther(game.betAmount) : betInput}
+                  value={
+                    isRoundLive && game
+                      ? betCurrency === "USD" && ethUsdPrice
+                        ? (Number(ethers.formatEther(game.betAmount)) * ethUsdPrice).toFixed(2)
+                        : ethers.formatEther(game.betAmount)
+                      : betInput
+                  }
                   onChange={(e) => setBetInput(e.target.value)}
                   className="wager-input"
-                  aria-label="Wager in ETH"
+                  aria-label={betCurrency === "USD" ? "Wager in USD" : "Wager in ETH"}
                 />
-                <span className="wager-unit">ETH</span>
+                <span className="wager-unit">{betCurrency === "USD" ? "USD" : "ETH"}</span>
               </div>
               <button
                 type="button"
@@ -1031,7 +1188,7 @@ export default function App() {
             >
               {buttonTask ??
                 (effectiveSafeCount >= MIN_SAFE_CASHOUT
-                  ? `Cash Out ${formatCompactEth(currentPayoutWei)} ETH (${formatMultiplier(multiplierBps)})`
+                  ? `Cash Out ${betCurrency === "USD" && ethUsdPrice ? formatUsd(currentPayoutWei, ethUsdPrice) : `${formatCompactEth(currentPayoutWei)} ETH`} (${formatMultiplier(multiplierBps)})`
                   : "Pick & Unlock a Vault to Cash Out")}
             </button>
           ) : (
@@ -1041,7 +1198,7 @@ export default function App() {
               disabled={isBusy}
               onClick={handleStartGame}
             >
-              {buttonTask ?? `Bet ${betInput || "0"} ETH & Start`}
+              {buttonTask ?? (betCurrency === "USD" ? `Bet $${betInput || "0"} & Start` : `Bet ${betInput || "0"} ETH & Start`)}
             </button>
           )}
 
@@ -1277,7 +1434,14 @@ export default function App() {
 
             <div className="stat-cell">
               <div className="stat-label">{accountLabel}</div>
-              <div className="stat-val">{formatEthShort(balance)} ETH</div>
+              <div className="stat-val">
+                {formatEthShort(balance)} ETH
+                {ethUsdPrice && (
+                  <span style={{ fontSize: "0.82rem", color: "rgba(249, 237, 244, 0.58)", marginLeft: "8px", fontWeight: 500 }}>
+                    ≈ {formatUsd(balance, ethUsdPrice)}
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className="cashier-tabs">
