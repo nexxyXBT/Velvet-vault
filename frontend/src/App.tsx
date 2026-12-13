@@ -94,7 +94,7 @@ function formatCompactEth(wei: bigint): string {
 
 export default function App() {
   const { ready, authenticated, user, login, logout, exportWallet } = usePrivy();
-  const { wallets } = useWallets();
+  const { wallets, ready: walletsReady } = useWallets();
   const { createWallet } = useCreateWallet();
   const { sendTransaction } = useSendTransaction();
 
@@ -330,7 +330,7 @@ export default function App() {
       if (receipt && receipt.status === 0) {
         throw new Error("Transaction reverted onchain.");
       }
-      return hash;
+      return { hash, receipt };
     },
     [playerAddress, sendTransaction]
   );
@@ -367,10 +367,10 @@ export default function App() {
     pendingResultHandle: raw.pendingResultHandle ?? raw[8],
   });
 
-  const syncPlayerState = useCallback(async (addr: string, restoreBoard = true, restoreCompleted = true) => {
+  const syncPlayerState = useCallback(async (addr: string, restoreBoard = true, restoreCompleted = true, expectedGameId?: bigint) => {
     const contract = getReadContract();
     const [activeId, best] = await Promise.all([
-      contract.activeGameOf(addr),
+      expectedGameId !== undefined ? Promise.resolve(expectedGameId) : contract.activeGameOf(addr),
       contract.highScoreBps(addr),
     ]);
     setHighScoreBps(BigInt(best));
@@ -388,7 +388,13 @@ export default function App() {
       return null;
     }
 
-    const raw = await contract.getGame(id);
+    let raw = await contract.getGame(id);
+    if (expectedGameId !== undefined) {
+      for (let attempt = 0; attempt < 8 && Number(raw.status ?? raw[6]) === GameStatus.None; attempt++) {
+        await new Promise((r) => setTimeout(r, 600));
+        raw = await contract.getGame(id);
+      }
+    }
     const parsed = parseGameTuple(id, raw);
     if (
       !restoreCompleted &&
@@ -600,9 +606,21 @@ export default function App() {
 
       setWinPopup(null);
       const data = VELVET_VAULT_IFACE.encodeFunctionData("startGame", [difficulty]);
-      await sendSilentTx({ to: CONTRACT_ADDRESS, data, value: betWei });
+      const { receipt } = await sendSilentTx({ to: CONTRACT_ADDRESS, data, value: betWei });
+      let startedGameId: bigint | undefined;
+      if (receipt?.logs) {
+        for (const log of receipt.logs) {
+          try {
+            const parsedLog = VELVET_VAULT_IFACE.parseLog(log);
+            if (parsedLog?.name === "GameStarted") {
+              startedGameId = BigInt(parsedLog.args[0]);
+              break;
+            }
+          } catch {}
+        }
+      }
       await Promise.all([
-        syncPlayerState(playerAddress),
+        syncPlayerState(playerAddress, true, true, startedGameId),
         refreshBalances(playerAddress),
       ]);
     } catch (err: unknown) {
@@ -993,7 +1011,7 @@ export default function App() {
               Sign In to Play
             </button>
           ) : !playerAddress ? (
-            <button type="button" className="btn-primary" onClick={() => createWallet().catch((e: unknown) => setError(friendlyError(e, "Could not create wallet.")))}>Setup Account Wallet</button>
+            <button type="button" className="btn-primary" disabled={!walletsReady} onClick={() => createWallet().catch((e: unknown) => setError(friendlyError(e, "Could not create wallet.")))}>{walletsReady ? "Setup Account Wallet" : "Loading Wallet..."}</button>
           ) : isPendingOnchain ? (
             <button
               type="button"
