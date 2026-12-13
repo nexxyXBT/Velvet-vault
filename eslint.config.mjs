@@ -5,7 +5,7 @@ import globals from "globals";
 
 export default tseslint.config(
   {
-    ignores: [
+    ignores: ["frontend/**", 
       "fhevmTemp/**",
       "tmp/**",
       ".coverage_artifacts/**",

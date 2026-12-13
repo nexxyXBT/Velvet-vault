@@ -23,3 +23,7 @@ coverage.json
 package-lock.json
 pnpm-lock.yaml
 yarn.lock
+frontend/dist
+frontend/node_modules
+frontend/package-lock.json
+audit_bundle.txt

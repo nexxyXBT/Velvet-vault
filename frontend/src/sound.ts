@@ -36,8 +36,7 @@ function haptic(pattern: number | number[]): void {
 
 function getCtx(): AudioContext | null {
   const AudioCtx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AudioCtx) return null;
   if (!ctx) ctx = new AudioCtx();
   return ctx;
@@ -107,7 +106,7 @@ function scheduleTone(
   type: OscillatorType,
   gainVal: number,
   delay = 0,
-  endFreq?: number
+  endFreq?: number,
 ) {
   const now = c.currentTime + delay;
   const osc = c.createOscillator();
@@ -126,19 +125,14 @@ function scheduleTone(
   osc.stop(now + dur + 0.02);
 }
 
-function tone(
-  freq: number,
-  dur: number,
-  type: OscillatorType,
-  gainVal: number,
-  delay = 0,
-  endFreq?: number
-) {
+function tone(freq: number, dur: number, type: OscillatorType, gainVal: number, delay = 0, endFreq?: number) {
   if (muted) return;
   const c = getCtx();
   if (!c) return;
   if (c.state === "suspended") {
-    c.resume().then(() => scheduleTone(c, freq, dur, type, gainVal, delay, endFreq)).catch(() => {});
+    c.resume()
+      .then(() => scheduleTone(c, freq, dur, type, gainVal, delay, endFreq))
+      .catch(() => {});
   } else {
     scheduleTone(c, freq, dur, type, gainVal, delay, endFreq);
   }

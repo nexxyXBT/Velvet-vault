@@ -1,9 +1,11 @@
 import { initSDK, createInstance, SepoliaConfig } from "@zama-fhe/relayer-sdk/web";
 
 const SEPOLIA_RPC = import.meta.env.VITE_SEPOLIA_RPC || "https://ethereum-sepolia-rpc.publicnode.com";
-let fheInstancePromise: Promise<any> | null = null;
+type FheInstance = Awaited<ReturnType<typeof createInstance>>;
 
-export function getFheInstance(): Promise<any> {
+let fheInstancePromise: Promise<FheInstance> | null = null;
+
+export function getFheInstance(): Promise<FheInstance> {
   if (!fheInstancePromise) {
     fheInstancePromise = (async () => {
       await initSDK();
@@ -11,7 +13,10 @@ export function getFheInstance(): Promise<any> {
         ...SepoliaConfig,
         network: SEPOLIA_RPC,
       });
-    })();
+    })().catch((err: unknown) => {
+      fheInstancePromise = null;
+      throw err;
+    });
   }
   return fheInstancePromise;
 }
@@ -30,18 +35,17 @@ export async function publicDecryptHandle(handle: string): Promise<{
   for (let attempt = 0; attempt < 8; attempt++) {
     try {
       const result = await instance.publicDecrypt([handle]);
+      const clearValues = result.clearValues as Record<string, unknown> | undefined;
       const clearValue =
-        result.clearValues?.[handle] ??
-        result.clearValues?.[handle.toLowerCase()] ??
-        Object.values(result.clearValues ?? {})[0];
+        clearValues?.[handle] ?? clearValues?.[handle.toLowerCase()] ?? Object.values(clearValues ?? {})[0];
 
       return {
         clearValue,
         decryptionProof: result.decryptionProof,
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
       lastErr = err;
-      const msg = String(err?.message || err || "").toLowerCase();
+      const msg = String((err as { message?: string } | null)?.message || err || "").toLowerCase();
       const isSyncLag =
         msg.includes("not allowed for public decryption") ||
         msg.includes("not ready") ||

@@ -39,9 +39,31 @@ function indicesToMask(indices: number[]): number {
   return indices.reduce((acc, idx) => acc | (1 << idx), 0);
 }
 
-function friendlyError(err: any, fallback: string): string {
-  const msg = String(err?.shortMessage || err?.message || "").toLowerCase();
-  if (msg.includes("rejected") || msg.includes("denied") || err?.code === 4001) {
+interface RawGameTuple {
+  0: string;
+  1: bigint;
+  2: bigint | number;
+  3: bigint | number;
+  4: bigint | number;
+  5: bigint | number;
+  6: bigint | number;
+  7: string;
+  8: string;
+  player?: string;
+  betAmount?: bigint;
+  revealedMask?: bigint | number;
+  pendingPickMask?: bigint | number;
+  difficulty?: bigint | number;
+  safeCount?: bigint | number;
+  status?: bigint | number;
+  boardHandle?: string;
+  pendingResultHandle?: string;
+}
+
+function friendlyError(err: unknown, fallback: string): string {
+  const e = err as { shortMessage?: string; message?: string; code?: number } | null;
+  const msg = String(e?.shortMessage || e?.message || "").toLowerCase();
+  if (msg.includes("rejected") || msg.includes("denied") || e?.code === 4001) {
     return "Action canceled.";
   }
   if (msg.includes("house bankroll")) {
@@ -121,7 +143,8 @@ export default function App() {
   const [withdrawAmt, setWithdrawAmt] = useState("");
   const [cashierStatus, setCashierStatus] = useState<string | null>(null);
 
-  const bgResolveRef = useRef<Promise<void> | null>(null);
+  const [isBgResolving, setIsBgResolving] = useState(false);
+  const bgResolveRef = useRef<Promise<boolean> | null>(null);
   const fxTimerRef = useRef<number | null>(null);
 
   const triggerFx = useCallback((mode: "win" | "bust") => {
@@ -149,12 +172,24 @@ export default function App() {
         const contract = getReadContract();
         const latest = await provider.getBlockNumber();
         const filter = contract.filters.GameStarted(null, playerAddress);
+        const endedFilter = contract.filters.GameEnded();
         let logs;
+        let fromBlock = Math.max(0, latest - 45000);
         try {
-          logs = await contract.queryFilter(filter, Math.max(0, latest - 45000), latest);
+          logs = await contract.queryFilter(filter, fromBlock, latest);
         } catch {
-          logs = await contract.queryFilter(filter, Math.max(0, latest - 9000), latest);
+          fromBlock = Math.max(0, latest - 9000);
+          logs = await contract.queryFilter(filter, fromBlock, latest);
         }
+        const payoutByGame = new Map<string, bigint>();
+        try {
+          const endedLogs = await contract.queryFilter(endedFilter, fromBlock, latest);
+          for (const el of endedLogs) {
+            if ("args" in el && el.args) {
+              payoutByGame.set(String(el.args[0]), BigInt(el.args[3]));
+            }
+          }
+        } catch {}
         const gameIds = logs
           .map((l) => ("args" in l && l.args ? (l.args[0] as bigint) : null))
           .filter((id): id is bigint => id !== null)
@@ -171,7 +206,7 @@ export default function App() {
               const betAmount = BigInt(g.betAmount);
               if (status === GameStatus.CashedOut) {
                 const bps = BigInt(await contract.calculateMultiplierBps(diff, safeCount));
-                const payoutWei = (betAmount * bps) / 10000n;
+                const payoutWei = payoutByGame.get(gid.toString()) ?? (betAmount * bps) / 10000n;
                 return {
                   id: gid.toString(),
                   tier: DIFFICULTIES[diff]?.name ?? "Vault",
@@ -207,7 +242,6 @@ export default function App() {
       cancelled = true;
     };
   }, [authenticated, playerAddress]);
-  const autoCreatingRef = useRef(false);
 
   const isBusy = buttonTask !== null || busyMask !== 0;
 
@@ -222,7 +256,7 @@ export default function App() {
   const isPendingOnchain =
     !optimisticBusted &&
     game?.status === GameStatus.PendingReveal &&
-    bgResolveRef.current === null;
+    !isBgResolving;
 
   const effectiveSafeCount = (() => {
     if (!game) return 0;
@@ -260,14 +294,13 @@ export default function App() {
     let cancelled = false;
     getReadContract()
       .calculateMultiplierBps(game.difficulty, effectiveSafeCount + 1)
-      .then((m: any) => {
+      .then((m: bigint) => {
         if (!cancelled) setNextMultiplierBps(BigInt(m));
       })
       .catch(() => {});
     return () => { cancelled = true; };
   }, [isRoundLive, game, effectiveSafeCount]);
 
-  void autoCreatingRef;
 
   const sendSilentTx = useCallback(
     async (tx: { to: string; data?: string; value?: bigint }) => {
@@ -321,7 +354,7 @@ export default function App() {
     const id = window.setInterval(() => refreshBalances(playerAddress), 5000);
     return () => window.clearInterval(id);
   }, [showCashier, playerAddress, refreshBalances]);
-  const parseGameTuple = (id: bigint, raw: any): GameState => ({
+  const parseGameTuple = (id: bigint, raw: RawGameTuple): GameState => ({
     gameId: id,
     player: raw.player ?? raw[0],
     betAmount: BigInt(raw.betAmount ?? raw[1]),
@@ -334,7 +367,7 @@ export default function App() {
     pendingResultHandle: raw.pendingResultHandle ?? raw[8],
   });
 
-  const syncPlayerState = useCallback(async (addr: string, restoreBoard = true) => {
+  const syncPlayerState = useCallback(async (addr: string, restoreBoard = true, restoreCompleted = true) => {
     const contract = getReadContract();
     const [activeId, best] = await Promise.all([
       contract.activeGameOf(addr),
@@ -357,6 +390,14 @@ export default function App() {
 
     const raw = await contract.getGame(id);
     const parsed = parseGameTuple(id, raw);
+    if (
+      !restoreCompleted &&
+      (parsed.status === GameStatus.Busted || parsed.status === GameStatus.CashedOut)
+    ) {
+      setGame(null);
+      setMultiplierBps(10000n);
+      return null;
+    }
     setGame(parsed);
     setDifficulty(parsed.difficulty);
 
@@ -375,7 +416,7 @@ export default function App() {
   const revealFullBoard = useCallback(async (boardHandle: string) => {
     try {
       const { clearValue } = await publicDecryptHandle(boardHandle);
-      setRevealedBoardMask(Number(BigInt(clearValue as any)));
+      setRevealedBoardMask(Number(BigInt(clearValue as bigint | number | string)));
     } catch {
       // User can tap Reveal All Traps if needed
     }
@@ -386,7 +427,7 @@ export default function App() {
       const { clearValue, decryptionProof } = await publicDecryptHandle(
         currentGame.pendingResultHandle
       );
-      const trapMask = Number(BigInt(clearValue as any));
+      const trapMask = Number(BigInt(clearValue as bigint | number | string));
       const pickedIndices = maskToIndices(pickMask);
       const trapIndices = maskToIndices(trapMask);
       const safeIndices = pickedIndices.filter((i) => !trapIndices.includes(i));
@@ -422,10 +463,11 @@ export default function App() {
             currentGame.difficulty,
             currentGame.safeCount + pickedIndices.length
           )
-          .then((m: any) => setMultiplierBps(BigInt(m)))
+          .then((m: bigint) => setMultiplierBps(BigInt(m)))
           .catch(() => {});
       }
 
+      setIsBgResolving(true);
       const settlePromise = (async () => {
         try {
           const data = VELVET_VAULT_IFACE.encodeFunctionData("resolvePick", [
@@ -450,13 +492,23 @@ export default function App() {
               if (handle) revealFullBoard(handle);
             }
           }
-        } catch {
+          return true;
+        } catch (err: unknown) {
           setOptimisticSafeTiles((prev) =>
             prev.filter((t) => !pickedIndices.includes(t))
           );
+          setOptimisticTrapTiles((prev) =>
+            prev.filter((t) => !trapIndices.includes(t))
+          );
           setOptimisticBusted(false);
+          setError(friendlyError(err, "Onchain reveal failed. Tap Finish Pending Reveal to retry."));
+          if (playerAddress) {
+            await syncPlayerState(playerAddress).catch(() => {});
+          }
+          return false;
         } finally {
           bgResolveRef.current = null;
+          setIsBgResolving(false);
         }
       })();
 
@@ -478,7 +530,7 @@ export default function App() {
     setSelectedTiles([]);
 
     refreshBalances(playerAddress).catch(() => {});
-    syncPlayerState(playerAddress, false)
+    syncPlayerState(playerAddress, true, false)
       .then((loaded) => {
         if (
           loaded &&
@@ -536,7 +588,10 @@ export default function App() {
 
     setButtonTask("Opening Vault...");
     try {
-      if (bgResolveRef.current) await bgResolveRef.current;
+      if (bgResolveRef.current) {
+        const settled = await bgResolveRef.current;
+        if (!settled) return;
+      }
       setRevealedBoardMask(null);
       setOptimisticSafeTiles([]);
       setOptimisticTrapTiles([]);
@@ -550,7 +605,7 @@ export default function App() {
         syncPlayerState(playerAddress),
         refreshBalances(playerAddress),
       ]);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(friendlyError(err, "Could not open a new vault."));
     } finally {
       setButtonTask(null);
@@ -562,7 +617,13 @@ export default function App() {
     setError(null);
     setBusyMask(pickMask);
     try {
-      if (bgResolveRef.current) await bgResolveRef.current;
+      if (bgResolveRef.current) {
+        const settled = await bgResolveRef.current;
+        if (!settled) {
+          setBusyMask(0);
+          return;
+        }
+      }
       const data = VELVET_VAULT_IFACE.encodeFunctionData("pickTiles", [
         game.gameId,
         pickMask,
@@ -578,7 +639,7 @@ export default function App() {
       } else {
         setBusyMask(0);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       setBusyMask(0);
       setError(friendlyError(err, "Could not open vault. Try again."));
     }
@@ -614,7 +675,7 @@ export default function App() {
     setBusyMask(game.pendingPickMask);
     try {
       await resolvePending(game, game.pendingPickMask);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setBusyMask(0);
       setError(friendlyError(err, "Could not finish unlocking. Try again."));
     }
@@ -625,7 +686,10 @@ export default function App() {
     setError(null);
     setButtonTask("Cashing Out...");
     try {
-      if (bgResolveRef.current) await bgResolveRef.current;
+      if (bgResolveRef.current) {
+        const settled = await bgResolveRef.current;
+        if (!settled) return;
+      }
       const data = VELVET_VAULT_IFACE.encodeFunctionData("cashOut", [game.gameId]);
       await sendSilentTx({ to: CONTRACT_ADDRESS, data });
       setButtonTask(null);
@@ -651,7 +715,7 @@ export default function App() {
         const handle = updated?.boardHandle ?? fallbackHandle;
         if (handle) revealFullBoard(handle);
       }).catch(() => {});
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(friendlyError(err, "Cash out failed. Try again."));
     } finally {
       setButtonTask(null);
@@ -689,7 +753,7 @@ export default function App() {
       await refreshBalances(playerAddress);
       setWithdrawAmt("");
       setCashierStatus("Withdrawal confirmed.");
-    } catch (err: any) {
+    } catch (err: unknown) {
       setCashierStatus(friendlyError(err, "Withdrawal failed."));
     }
   };
@@ -929,7 +993,7 @@ export default function App() {
               Sign In to Play
             </button>
           ) : !playerAddress ? (
-            <button type="button" className="btn-primary" onClick={() => createWallet().catch((e: any) => setError(String(e?.message || e || "Could not create wallet.")))}>Setup Account Wallet</button>
+            <button type="button" className="btn-primary" onClick={() => createWallet().catch((e: unknown) => setError(friendlyError(e, "Could not create wallet.")))}>Setup Account Wallet</button>
           ) : isPendingOnchain ? (
             <button
               type="button"
@@ -1154,6 +1218,22 @@ export default function App() {
 
           <div className="board-foot">
             <span>{game ? `Round #${game.gameId.toString()}` : "Velvet Vault"}</span>
+            {game?.boardHandle && (
+              <>
+                <span>·</span>
+                <span title={game.boardHandle}>
+                  FHE {game.boardHandle.slice(0, 8)}…{game.boardHandle.slice(-4)}
+                </span>
+              </>
+            )}
+            {revealedBoardMask !== null && (
+              <>
+                <span>·</span>
+                <span title={`25-bit trap mask: ${revealedBoardMask.toString(2).padStart(25, "0")}`}>
+                  Mask 0x{revealedBoardMask.toString(16).padStart(7, "0")}
+                </span>
+              </>
+            )}
             <span>·</span>
             <a
               href={`${ETHERSCAN_BASE}/address/${CONTRACT_ADDRESS}`}
@@ -1211,7 +1291,16 @@ export default function App() {
                   <div className="addr-box">{playerAddress ?? "Generating..."}</div>
                 </div>
                 <p className="cashier-note">
-                  Send Sepolia ETH from any wallet or faucet to this address. Your balance refreshes automatically every few seconds.
+                  Send Sepolia ETH from any wallet or{" "}
+                  <a
+                    href="https://cloud.google.com/application/web3/faucet/ethereum/sepolia"
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ color: "#ff5ca8", textDecoration: "underline" }}
+                  >
+                    Sepolia Faucet ↗
+                  </a>{" "}
+                  to this address. Your balance refreshes automatically every few seconds.
                 </p>
                 <button type="button" className="btn-primary" onClick={handleCopyAddress}>
                   {copied ? "Address Copied" : "Copy Deposit Address"}

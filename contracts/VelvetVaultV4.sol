@@ -4,8 +4,8 @@ pragma solidity ^0.8.24;
 import {FHE, euint32} from "@fhevm/solidity/lib/FHE.sol";
 import {ZamaEthereumConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
 
-/// @title VelvetVaultV3 — High-Stakes Confidential 5x5 Vault Game
-/// @notice 4 provably fair FHE trap tiers (25% / 37.5% / 50% / 75%) + 2-tile cashout gate.
+/// @title VelvetVaultV4 — High-Stakes Confidential 5x5 Vault Game
+/// @notice 4 provably fair FHE trap tiers (25% / 37.5% / 50% / 75%) + 1-tile cashout gate.
 contract VelvetVaultV4 is ZamaEthereumConfig {
     enum Status {
         None,
@@ -18,13 +18,13 @@ contract VelvetVaultV4 is ZamaEthereumConfig {
     struct Game {
         address player;
         uint256 betAmount;
-        euint32 boardMask;         // Encrypted 25-bit mask: bit i = 1 trap, 0 safe
-        uint32 revealedMask;       // Plaintext bitmask of resolved tiles
-        uint32 pendingPickMask;    // Plaintext bitmask of 1..5 tiles currently decrypting
+        euint32 boardMask; // Encrypted 25-bit mask: bit i = 1 trap, 0 safe
+        uint32 revealedMask; // Plaintext bitmask of resolved tiles
+        uint32 pendingPickMask; // Plaintext bitmask of 1..25 tiles currently decrypting
         euint32 pendingResultMask; // Encrypted (boardMask & pendingPickMask)
-        uint8 difficulty;          // 0 = Bold (25%), 1 = Spicy (37.5%), 2 = Wild (50%), 3 = Breaker (75%)
-        uint8 safeCount;           // Safe tiles cleared so far
-        uint8 pendingCount;        // Number of tiles in pendingPickMask
+        uint8 difficulty; // 0 = Bold (25%), 1 = Spicy (37.5%), 2 = Wild (50%), 3 = Breaker (75%)
+        uint8 safeCount; // Safe tiles cleared so far
+        uint8 pendingCount; // Number of tiles in pendingPickMask
         Status status;
     }
 
@@ -40,7 +40,13 @@ contract VelvetVaultV4 is ZamaEthereumConfig {
 
     event HouseFunded(address indexed from, uint256 amount);
     event HouseWithdrawn(address indexed to, uint256 amount);
-    event GameStarted(uint256 indexed gameId, address indexed player, uint8 difficulty, uint256 betAmount, bytes32 boardHandle);
+    event GameStarted(
+        uint256 indexed gameId,
+        address indexed player,
+        uint8 difficulty,
+        uint256 betAmount,
+        bytes32 boardHandle
+    );
     event TilesPicked(uint256 indexed gameId, uint32 pickMask, bytes32 resultHandle);
     event TilesResolved(uint256 indexed gameId, uint32 pickMask, uint32 trapMask, bool busted, uint8 safeCount);
     event GameEnded(uint256 indexed gameId, Status outcome, uint256 multiplierBps, uint256 payout, bytes32 boardHandle);
@@ -119,7 +125,7 @@ contract VelvetVaultV4 is ZamaEthereumConfig {
         emit GameStarted(gameId, msg.sender, difficulty, msg.value, euint32.unwrap(mask));
     }
 
-    /// @notice Picks 1 to 5 tiles at once via a 25-bit bitmask and reveals only those bits.
+    /// @notice Picks 1 to 25 tiles at once via a 25-bit bitmask and reveals only those bits.
     function pickTiles(uint256 gameId, uint32 pickMask) external {
         Game storage g = _games[gameId];
         require(g.player == msg.sender, "Not player");
@@ -143,11 +149,7 @@ contract VelvetVaultV4 is ZamaEthereumConfig {
     }
 
     /// @notice Verifies the single KMS decryption proof for the picked batch.
-    function resolvePick(
-        uint256 gameId,
-        uint32 trapMask,
-        bytes calldata decryptionProof
-    ) external {
+    function resolvePick(uint256 gameId, uint32 trapMask, bytes calldata decryptionProof) external {
         Game storage g = _games[gameId];
         require(g.status == Status.PendingReveal, "Nothing pending");
 
@@ -173,7 +175,7 @@ contract VelvetVaultV4 is ZamaEthereumConfig {
         }
     }
 
-    /// @notice Locks in the current multiplier (requires at least 2 safe tiles cleared).
+    /// @notice Locks in the current multiplier (requires at least 1 safe tile cleared).
     function cashOut(uint256 gameId) external {
         Game storage g = _games[gameId];
         require(g.player == msg.sender, "Not player");
@@ -198,7 +200,9 @@ contract VelvetVaultV4 is ZamaEthereumConfig {
         emit GameEnded(gameId, Status.CashedOut, multBps, payout, euint32.unwrap(g.boardMask));
     }
 
-    function getGame(uint256 gameId)
+    function getGame(
+        uint256 gameId
+    )
         external
         view
         returns (
@@ -229,9 +233,7 @@ contract VelvetVaultV4 is ZamaEthereumConfig {
 
     /// @notice Computes the multiplier in basis points (10000 = 1.00x).
     function calculateMultiplierBps(uint8 difficulty, uint8 safeCount) public pure returns (uint256) {
-        uint256 step = difficulty == 0
-            ? 13000
-            : (difficulty == 1 ? 15600 : (difficulty == 2 ? 19400 : 38800));
+        uint256 step = difficulty == 0 ? 13000 : (difficulty == 1 ? 15600 : (difficulty == 2 ? 19400 : 38800));
         uint256 mult = 10000;
         for (uint8 i = 0; i < safeCount; i++) {
             mult = (mult * step) / 10000;

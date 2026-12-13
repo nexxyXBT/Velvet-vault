@@ -76,6 +76,7 @@ export function VaultGate({ children }: VaultGateProps) {
 
   useEffect(() => {
     if (!authenticated) {
+      creatingRef.current = false;
       setEntered(false);
       setWalletOk(false);
       setFheOk(false);
@@ -92,8 +93,15 @@ export function VaultGate({ children }: VaultGateProps) {
     }
     if (!creatingRef.current) {
       creatingRef.current = true;
-      setTimeout(() => setWalletOk(true), 1200);
-      void createWallet;
+      let cancelled = false;
+      createWallet()
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setWalletOk(true);
+        });
+      return () => {
+        cancelled = true;
+      };
     }
   }, [ready, authenticated, walletsReady, hasEmbedded, createWallet]);
 
@@ -144,8 +152,7 @@ export function VaultGate({ children }: VaultGateProps) {
 
   useEffect(() => {
     if (!authenticated || entered) return;
-    const target =
-      15 + (walletOk ? 28 : 0) + (fheOk ? 32 : 0) + (rpcOk ? 20 : 0);
+    const target = 15 + (walletOk ? 28 : 0) + (fheOk ? 32 : 0) + (rpcOk ? 20 : 0);
     setProgress((prev) => (target > prev ? target : prev));
   }, [authenticated, entered, walletOk, fheOk, rpcOk]);
 
@@ -182,9 +189,7 @@ export function VaultGate({ children }: VaultGateProps) {
 
           <div className="gate-copy">
             <h2>ENTER THE VAULT</h2>
-            <p className="gate-sub">
-              Sign in to unlock your vault and play with zero popups.
-            </p>
+            <p className="gate-sub">Sign in to unlock your vault and play with zero popups.</p>
           </div>
 
           <button type="button" className="btn-primary gate-cta" onClick={() => login()}>

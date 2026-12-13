@@ -1,16 +1,16 @@
 {
-  "name": "fhevm-hardhat-template",
-  "description": "Hardhat-based template for developing FHEVM Solidity smart contracts",
-  "version": "0.4.1",
+  "name": "velvet-vault",
+  "description": "Velvet Vault — Confidential 5x5 onchain mines game powered by Zama FHEVM on Ethereum Sepolia",
+  "version": "4.0.0",
   "engines": {
     "node": ">=20",
     "npm": ">=7.0.0"
   },
   "license": "BSD-3-Clause-Clear",
-  "homepage": "https://github.com/zama-ai/fhevm-hardhat-template/README.md",
+  "homepage": "https://www.velvet-vault.fun",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/zama-ai/fhevm-hardhat-template.git"
+    "url": "git+https://github.com/nexxyXBT/Velvet-vault.git"
   },
   "keywords": [
     "fhevm",

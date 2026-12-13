@@ -14,22 +14,18 @@ node_modules
 types
 deployments
 tmp
+frontend/node_modules/
+frontend/dist/
 
 # files
-*.env
+.env
+.env.*
+!.env.example
+!frontend/.env.example
 *.log
 .DS_Store
 .pnp.*
 coverage.json
 pnpm-lock.yaml
 yarn.lock
-.env
-.env.*
-node_modules/
-frontend/node_modules/
-frontend/dist/
-.env
-.env.*
-node_modules/
-frontend/node_modules/
-frontend/dist/
+audit_bundle.txt

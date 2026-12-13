@@ -5,7 +5,14 @@ async function main() {
   const [owner] = await ethers.getSigners();
   const bal = await ethers.provider.getBalance(V4);
   const net = bal - SEED;
-  console.log("Bankroll:", ethers.formatEther(bal), "ETH | Net:", `${net >= 0n ? "+" : ""}${ethers.formatEther(net)} ETH | MaxBet:`, ethers.formatEther(bal / 5n), "ETH");
+  console.log(
+    "Bankroll:",
+    ethers.formatEther(bal),
+    "ETH | Net:",
+    `${net >= 0n ? "+" : ""}${ethers.formatEther(net)} ETH | MaxBet:`,
+    ethers.formatEther(bal / 5n),
+    "ETH",
+  );
   const req = process.env.WITHDRAW_ETH?.trim();
   if (!req) return;
   const amt = req.toLowerCase() === "profit" ? net : ethers.parseEther(req);
@@ -15,4 +22,7 @@ async function main() {
   await tx.wait();
   console.log("Withdrawn:", ethers.formatEther(amt), "ETH | Tx:", tx.hash);
 }
-main().catch((e) => { console.error(e); process.exit(1); });
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

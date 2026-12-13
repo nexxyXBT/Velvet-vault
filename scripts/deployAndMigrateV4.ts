@@ -30,4 +30,7 @@ async function main() {
   console.log("Max Bet:", ethers.formatEther(newHouse / 5n), "ETH");
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
