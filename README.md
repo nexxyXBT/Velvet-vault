@@ -108,7 +108,10 @@ npm run dev
 - **Vercel Deploy:** Import `nexxyXBT/Velvet-vault`, set **Root Directory** to `frontend`, add `VITE_PRIVY_APP_ID` (and
   optional `VITE_SEPOLIA_RPC`), and deploy.
 
-### House Bankroll Script (`V4`)
+### House Bankroll & Max Bet (`V4`)
+
+- **Dynamic Max Bet (`maxBet()`):** Capped at **20% of the live house bankroll** (`address(this).balance / 5`) so winning multipliers remain covered as the pool grows or shrinks. The frontend reads `maxBet()` live onchain and displays the current cap in both **ETH** and **USD**.
+- **Onchain Solvency Guard:** `startGame()` enforces `msg.value >= MIN_BET` and `address(this).balance >= msg.value * 2` directly in Solidity before generating the encrypted board.
 
 ```bash
 # Check live bankroll, net profit, and max bet
