@@ -9,7 +9,7 @@
 
 **Velvet Vault** is a confidential 5×5 onchain mines game on **Ethereum Sepolia** powered by **Zama FHEVM**. Trap placements remain encrypted onchain as homomorphic ciphertext handles while players wager ETH, pick tiles, verify KMS public decryption proofs, climb multipliers, cash out anytime (1-tile minimum), and decrypt the full board mask after a round ends for provable fairness.
 
-**Live App:** [velvet-valt.vercel.app](https://velvet-valt.vercel.app)  
+**Live App:** [velvet-vault.fun](https://velvet-vault.fun)  
 **Live Contract (`VelvetVaultV4`):** `0x3b1967EE142621D33a37Ba32fC6A08276Cc81dE1`
 
 ---
