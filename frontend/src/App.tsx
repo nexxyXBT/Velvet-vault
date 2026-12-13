@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import { ethers } from "ethers";
 import {
   useCreateWallet,
@@ -1304,6 +1305,28 @@ export default function App() {
 
             {cashierTab === "deposit" ? (
               <>
+                {playerAddress && (
+                  <div style={{ display: "flex", justifyContent: "center", margin: "4px 0 6px" }}>
+                    <div
+                      style={{
+                        background: "#ffffff",
+                        padding: "10px",
+                        borderRadius: "14px",
+                        border: "1px solid rgba(255, 92, 168, 0.35)",
+                        boxShadow: "0 6px 20px rgba(255, 92, 168, 0.14)",
+                        display: "inline-flex",
+                      }}
+                    >
+                      <QRCodeSVG
+                        value={playerAddress}
+                        size={148}
+                        bgColor="#ffffff"
+                        fgColor="#160711"
+                        level="M"
+                      />
+                    </div>
+                  </div>
+                )}
                 <div className="cashier-field">
                   <span className="cashier-label">Your Sepolia Deposit Address</span>
                   <div className="addr-box">{playerAddress ?? "Generating..."}</div>
