@@ -16,6 +16,7 @@ export const VELVET_VAULT_ABI = [
   "function highScoreBps(address player) external view returns (uint256)",
   "function maxBet() external view returns (uint256)",
   "function calculateMultiplierBps(uint8 difficulty, uint8 safeCount) external pure returns (uint256)",
+  "event GameStarted(uint256 indexed gameId, address indexed player, uint8 difficulty, uint256 betAmount, bytes32 boardHandle)",
   "function getGame(uint256 gameId) external view returns (address player, uint256 betAmount, uint32 revealedMask, uint32 pendingPickMask, uint8 difficulty, uint8 safeCount, uint8 status, bytes32 boardHandle, bytes32 pendingResultHandle)",
 ] as const;
 

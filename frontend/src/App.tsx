@@ -25,7 +25,7 @@ import { getFheInstance, publicDecryptHandle } from "./fhe";
 import { type TileVisualStatus, VaultTile } from "./components/VaultTile";
 import { VaultMascot } from "./components/VaultMascot";
 import { type RecentRun, RecentRuns } from "./components/RecentRuns";
-import { playCashout, playClick, playSafe, playTrap } from "./sound";
+import { isSoundMuted, playCashout, playClick, playSafe, playTrap, setSoundMuted } from "./sound";
 
 function maskToIndices(mask: number): number[] {
   const out: number[] = [];
@@ -105,14 +105,15 @@ export default function App() {
   const [nextMultiplierBps, setNextMultiplierBps] = useState<bigint>(0n);
   const [fxState, setFxState] = useState<"idle" | "win" | "bust">("idle");
   const [stageStep, setStageStep] = useState<number>(0);
-  const [recentRuns, setRecentRuns] = useState<RecentRun[]>(() => {
-    try {
-      const raw = localStorage.getItem("vv_recent_runs");
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [recentRuns, setRecentRuns] = useState<RecentRun[]>([]);
+  const [muted, setMuted] = useState<boolean>(() => isSoundMuted());
+  const toggleMute = useCallback(() => {
+    setMuted((prev) => {
+      const next = !prev;
+      setSoundMuted(next);
+      return next;
+    });
+  }, []);
   const [showCashier, setShowCashier] = useState(false);
   const [cashierTab, setCashierTab] = useState<"deposit" | "withdraw">("deposit");
   const [copied, setCopied] = useState(false);
@@ -130,12 +131,82 @@ export default function App() {
   }, []);
 
   const recordRun = useCallback((run: RecentRun) => {
-    setRecentRuns((prev) => {
-      const next = [run, ...prev.filter((r) => r.id !== run.id)].slice(0, 8);
-      try { localStorage.setItem("vv_recent_runs", JSON.stringify(next)); } catch {}
-      return next;
-    });
+    setRecentRuns((prev) => [run, ...prev.filter((r) => r.id !== run.id)].slice(0, 8));
   }, []);
+
+  useEffect(() => {
+    try { localStorage.removeItem("vv_recent_runs"); } catch {}
+    if (!authenticated || !playerAddress) {
+      setRecentRuns([]);
+      setHighScoreBps(0n);
+      return;
+    }
+    let cancelled = false;
+    setRecentRuns([]);
+    (async () => {
+      try {
+        const provider = getSepoliaProvider();
+        const contract = getReadContract();
+        const latest = await provider.getBlockNumber();
+        const filter = contract.filters.GameStarted(null, playerAddress);
+        let logs;
+        try {
+          logs = await contract.queryFilter(filter, Math.max(0, latest - 45000), latest);
+        } catch {
+          logs = await contract.queryFilter(filter, Math.max(0, latest - 9000), latest);
+        }
+        const gameIds = logs
+          .map((l) => ("args" in l && l.args ? (l.args[0] as bigint) : null))
+          .filter((id): id is bigint => id !== null)
+          .slice(-12)
+          .reverse();
+        const fetched = await Promise.all(
+          gameIds.map(async (gid): Promise<RecentRun | null> => {
+            try {
+              const g = await contract.getGame(gid);
+              const status = Number(g.status);
+              if (status !== GameStatus.Busted && status !== GameStatus.CashedOut) return null;
+              const diff = Number(g.difficulty);
+              const safeCount = Number(g.safeCount);
+              const betAmount = BigInt(g.betAmount);
+              if (status === GameStatus.CashedOut) {
+                const bps = BigInt(await contract.calculateMultiplierBps(diff, safeCount));
+                const payoutWei = (betAmount * bps) / 10000n;
+                return {
+                  id: gid.toString(),
+                  tier: DIFFICULTIES[diff]?.name ?? "Vault",
+                  wagerEth: formatEthShort(betAmount),
+                  payoutEth: formatEthShort(payoutWei),
+                  multiplier: formatMultiplier(bps),
+                  safeCount,
+                  outcome: "win",
+                  ts: Number(gid),
+                };
+              }
+              return {
+                id: gid.toString(),
+                tier: DIFFICULTIES[diff]?.name ?? "Vault",
+                wagerEth: formatEthShort(betAmount),
+                payoutEth: "0",
+                multiplier: "0.00x",
+                safeCount,
+                outcome: "bust",
+                ts: Number(gid),
+              };
+            } catch {
+              return null;
+            }
+          })
+        );
+        if (!cancelled) {
+          setRecentRuns(fetched.filter((r): r is RecentRun => r !== null).slice(0, 8));
+        }
+      } catch {}
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [authenticated, playerAddress]);
   const autoCreatingRef = useRef(false);
 
   const isBusy = buttonTask !== null || busyMask !== 0;
@@ -740,7 +811,29 @@ export default function App() {
           <span className="vv-wordmark">VELVET VAULT</span>
         </div>
 
-        <div className="topbar-actions">
+        <div className="topbar-actions" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <button
+            type="button"
+            className="btn-pill"
+            onClick={toggleMute}
+            aria-label={muted ? "Unmute audio" : "Mute audio"}
+            title={muted ? "Unmute audio" : "Mute audio"}
+            style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", paddingInline: "10px" }}
+          >
+            {muted ? (
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <line x1="23" y1="9" x2="17" y2="15" />
+                <line x1="17" y1="9" x2="23" y2="15" />
+              </svg>
+            ) : (
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+              </svg>
+            )}
+          </button>
           <button type="button" className="btn-pill" onClick={() => setShowRules(true)}>
             Rules
           </button>
@@ -1179,6 +1272,8 @@ export default function App() {
                 className="btn-mini"
                 onClick={async () => {
                   await logout();
+                  setRecentRuns([]);
+                  setHighScoreBps(0n);
                   setShowCashier(false);
                 }}
               >
@@ -1202,7 +1297,7 @@ export default function App() {
               <li><strong>Built-In Account Wallet:</strong> Sign in with Email, Google, or Passkey. Your Sepolia wallet is created automatically—no MetaMask popups needed.</li>
               <li><strong>Deposit & Withdraw Anytime:</strong> Tap your ETH balance in the top bar to copy your deposit address or withdraw winnings to any address.</li>
               <li><strong>Select & Unlock:</strong> Tap as many vaults as you want to queue them, then hit <strong>Unlock</strong> to reveal them all at once. Cash out anytime after clearing 1 safe vault.</li>
-              <li><strong>Pick a Tier:</strong> Sweet (12.5% traps, 1.12x), Bold (25% traps, 1.30x), or Wild (50% traps, 1.94x).</li>
+              <li><strong>Pick a Tier:</strong> Bold (25% traps, 1.30x), Spicy (37.5% traps, 1.56x), Wild (50% traps, 1.94x), or Breaker (75% traps, 3.88x).</li>
             </ul>
             <button type="button" className="btn-primary" onClick={() => setShowRules(false)}>
               Back to Vault
