@@ -199,6 +199,7 @@ export default function App() {
   const [withdrawTo, setWithdrawTo] = useState("");
   const [withdrawAmt, setWithdrawAmt] = useState("");
   const [cashierStatus, setCashierStatus] = useState<string | null>(null);
+  const [faucetLoading, setFaucetLoading] = useState(false);
 
   const [isBgResolving, setIsBgResolving] = useState(false);
   const bgResolveRef = useRef<Promise<boolean> | null>(null);
@@ -823,6 +824,30 @@ export default function App() {
     await navigator.clipboard.writeText(playerAddress).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
+  };
+
+  const handleClaimFaucet = async () => {
+    if (!playerAddress || faucetLoading) return;
+    setFaucetLoading(true);
+    setCashierStatus("Sending 0.02 Sepolia ETH...");
+    try {
+      const res = await fetch("/api/faucet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ address: playerAddress }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCashierStatus(data.error || "Faucet request failed.");
+        return;
+      }
+      setCashierStatus("0.02 Sepolia ETH sent. Balance updating...");
+      setTimeout(() => refreshBalances(playerAddress), 4000);
+    } catch {
+      setCashierStatus("Network error. Try again.");
+    } finally {
+      setFaucetLoading(false);
+    }
   };
 
   const handleWithdraw = async () => {
@@ -1507,6 +1532,17 @@ export default function App() {
                   </a>{" "}
                   to this address. Your balance refreshes automatically every few seconds.
                 </p>
+                {playerAddress && balance < ethers.parseEther("0.02") && (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={faucetLoading}
+                    onClick={handleClaimFaucet}
+                    style={{ marginBottom: "8px" }}
+                  >
+                    {faucetLoading ? "Sending 0.02 ETH..." : "Claim 0.02 Test ETH"}
+                  </button>
+                )}
                 <button type="button" className="btn-primary" onClick={handleCopyAddress}>
                   {copied ? "Address Copied" : "Copy Deposit Address"}
                 </button>
