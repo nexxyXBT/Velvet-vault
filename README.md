@@ -15,8 +15,8 @@ unlocks the full encrypted board once a round ends for instant provable fairness
 - **Live App:** [velvet-vault.fun](https://www.velvet-vault.fun/)
 - **Live Contract (`VelvetVaultV4`, Sepolia `11155111`):**
   [`0x3b1967EE142621D33a37Ba32fC6A08276Cc81dE1`](https://sepolia.etherscan.io/address/0x3b1967EE142621D33a37Ba32fC6A08276Cc81dE1)
-- **3-Minute Demo & Pitch Video:** _[Add real-person video link before submitting]_
-- **Launch X Thread:** _[Add X post/thread link before submitting]_
+- **3-Minute Demo & Pitch Video:** [Watch Demo & Pitch on X](https://x.com/nexus4lfe/status/2132255128002384079)
+- **Launch X Thread:** [Read Launch Thread on X](https://x.com/nexus4lfe/status/2132255128002384079)
 
 ---
 
