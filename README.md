@@ -20,6 +20,16 @@ unlocks the full encrypted board once a round ends for instant provable fairness
 
 ---
 
+## Quick Start for Judges (Zero-Setup Testnet Play)
+
+No external wallet or Sepolia faucet hunting required:
+
+1. Open **[velvet-vault.fun](https://www.velvet-vault.fun/)** and sign in with **Email, Google, or Passkey** (Privy creates a silent embedded Sepolia wallet automatically).
+2. Tap your balance in the top bar to open **Account Cashier**, then hit **Claim 0.02 Test ETH** to receive an instant drip from the built-in serverless faucet (`/api/faucet`).
+3. Pick a difficulty tier, queue one or more vault tiles, hit **Unlock**, and either **Cash Out** or inspect the revealed 25-bit FHE trap mask via **Fairness Proof ↗** on Sepolia Etherscan.
+
+---
+
 ## Why Velvet Vault Could Not Exist on a Transparent Blockchain
 
 A real-money mines game requires **hidden persistent state** that stays unreadable during play, reveals **partial
