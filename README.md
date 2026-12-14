@@ -18,6 +18,9 @@ unlocks the full encrypted board once a round ends for instant provable fairness
 - **3-Minute Demo & Pitch Video:** [Watch Demo & Pitch on X](https://x.com/nexus4lfe/status/2132255128002384079)
 - **Launch X Thread:** [Read Launch Thread on X](https://x.com/nexus4lfe/status/2132255128002384079)
 
+
+> **Disclaimer:** This project is not audited, endorsed or operated by Zama. Use at your own risk.
+
 ---
 
 ## Quick Start for Judges (Zero-Setup Testnet Play)

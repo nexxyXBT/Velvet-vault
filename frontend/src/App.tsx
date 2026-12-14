@@ -1635,6 +1635,19 @@ export default function App() {
           </div>
         </div>
       )}
+
+      <footer
+        style={{
+          marginTop: "2rem",
+          padding: "0.75rem 1rem 1.25rem",
+          textAlign: "center",
+          fontSize: "0.75rem",
+          color: "rgba(255, 255, 255, 0.45)",
+          letterSpacing: "0.01em",
+        }}
+      >
+        This project is not audited, endorsed or operated by Zama. Use at your own risk.
+      </footer>
     </div>
   );
 }
