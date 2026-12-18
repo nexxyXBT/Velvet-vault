@@ -1,3 +1,5 @@
+import Leaderboard from "./components/Leaderboard";
+import WinCardModal from "./components/WinCardModal";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { ethers } from "ethers";
@@ -180,7 +182,8 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
 
   const [showRules, setShowRules] = useState(false);
-  const [winPopup, setWinPopup] = useState<{ mult: string; payout: string; tier: string } | null>(null);
+  const [winPopup, setWinPopup] = useState<{ mult: string; payout: string; tier: string; safeMask?: number; gameId?: string } | null>(null);
+  const [showWinCard, setShowWinCard] = useState(false);
   const [nextMultiplierBps, setNextMultiplierBps] = useState<bigint>(0n);
   const [fxState, setFxState] = useState<"idle" | "win" | "bust">("idle");
   const [stageStep, setStageStep] = useState<number>(0);
@@ -792,7 +795,7 @@ export default function App() {
       setButtonTask(null);
       playCashout();
       triggerFx("win");
-      setWinPopup({ mult: formatMultiplier(multiplierBps), payout: formatEthShort(currentPayoutWei), tier: DIFFICULTIES[game.difficulty]?.name ?? "Vault" });
+      setWinPopup({ mult: formatMultiplier(multiplierBps), payout: formatEthShort(currentPayoutWei), tier: DIFFICULTIES[game.difficulty]?.name ?? "Vault", safeMask: game.revealedMask | indicesToMask(optimisticSafeTiles), gameId: game.gameId.toString() });
       recordRun({
         id: game.gameId.toString(),
         tier: DIFFICULTIES[game.difficulty]?.name ?? "Vault",
@@ -1372,6 +1375,14 @@ export default function App() {
               <div className="win-popup-card" role="status" onClick={(e) => e.stopPropagation()}>
                 <div className="win-popup-kicker">VAULT CLEARED · {winPopup.tier.toUpperCase()}</div>
                 <div className="win-popup-mult">{winPopup.mult}</div>
+                <button
+                  type="button"
+                  className="btn-pill"
+                  style={{ marginTop: "0.6rem", borderColor: "var(--pink)", color: "var(--text)" }}
+                  onClick={() => setShowWinCard(true)}
+                >
+                  Share Win Card
+                </button>
                 <div className="win-popup-payout">+{winPopup.payout} ETH</div>
                 <button
                   type="button"
@@ -1634,6 +1645,20 @@ export default function App() {
             </button>
           </div>
         </div>
+      )}
+
+      <Leaderboard refreshKey={recentRuns.length} />
+
+      {showWinCard && winPopup && (
+        <WinCardModal
+          mult={winPopup.mult}
+          payout={winPopup.payout}
+          tier={winPopup.tier}
+          safeMask={winPopup.safeMask ?? 0}
+          trapMask={revealedBoardMask}
+          gameId={winPopup.gameId}
+          onClose={() => setShowWinCard(false)}
+        />
       )}
 
       <footer
