@@ -1,4 +1,3 @@
-import Leaderboard from "./components/Leaderboard";
 import WinCardModal from "./components/WinCardModal";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
@@ -1646,8 +1645,6 @@ export default function App() {
           </div>
         </div>
       )}
-
-      <Leaderboard refreshKey={recentRuns.length} />
 
       {showWinCard && winPopup && (
         <WinCardModal
