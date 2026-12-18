@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 interface WinCardModalProps {
   mult: string;
   payout: string;
+  ethUsdPrice?: number | null;
   tier: string;
   safeMask: number;
   trapMask: number | null;
@@ -13,12 +14,23 @@ interface WinCardModalProps {
 export default function WinCardModal({
   mult,
   payout,
+  ethUsdPrice,
   tier,
   gameId,
   onClose,
 }: WinCardModalProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [ready, setReady] = useState(false);
+  const cleanEth = payout.replace(/^\+/, "");
+  const ethNum = Number(cleanEth.replace(/[^\d.]/g, ""));
+  const displayPayout =
+    ethUsdPrice && Number.isFinite(ethNum) && ethNum > 0
+      ? `+${(ethNum * ethUsdPrice).toLocaleString("en-US", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}`
+      : `+${cleanEth} ETH`;
+
 
   useEffect(() => {
     let cancelled = false;
@@ -93,12 +105,11 @@ export default function WinCardModal({
 
         // Payout line
         ctx.save();
-        const cleanPayout = payout.replace(/^\+/, "");
-        ctx.font = '700 42px "IBM Plex Mono", ui-monospace, monospace';
+        ctx.font = '700 46px "IBM Plex Mono", ui-monospace, monospace';
         ctx.shadowColor = "rgba(34, 197, 94, 0.45)";
         ctx.shadowBlur = 16;
         ctx.fillStyle = "#4ade80";
-        ctx.fillText(`+${cleanPayout} ETH`, cx, 492);
+        ctx.fillText(displayPayout, cx, 492);
         ctx.restore();
 
         // Footer URL
@@ -131,7 +142,7 @@ export default function WinCardModal({
     return () => {
       cancelled = true;
     };
-  }, [mult, payout, tier, gameId]);
+  }, [mult, displayPayout, tier, gameId]);
 
   const handleDownload = () => {
     const canvas = canvasRef.current;
@@ -143,7 +154,7 @@ export default function WinCardModal({
   };
 
   const handleShareX = () => {
-    const text = `Just cleared a ${tier} vault at ${mult} (+${payout.replace(/^\+/, "")} ETH) on Velvet Vault — confidential 5x5 onchain mines powered by @zama FHEVM.\n\nPlay live: https://www.velvet-vault.fun/`;
+    const text = `Just cleared a ${tier} vault at ${mult} (${displayPayout}) on Velvet Vault — confidential 5x5 onchain mines powered by @zama FHEVM.\n\nPlay live: https://www.velvet-vault.fun/`;
     window.open(
       `https://x.com/intent/tweet?text=${encodeURIComponent(text)}`,
       "_blank",

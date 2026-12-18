@@ -1650,6 +1650,7 @@ export default function App() {
         <WinCardModal
           mult={winPopup.mult}
           payout={winPopup.payout}
+          ethUsdPrice={ethUsdPrice}
           tier={winPopup.tier}
           safeMask={winPopup.safeMask ?? 0}
           trapMask={revealedBoardMask}
