@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 interface WinCardModalProps {
   mult: string;
@@ -14,149 +14,136 @@ export default function WinCardModal({
   mult,
   payout,
   tier,
-  safeMask,
-  trapMask,
   gameId,
   onClose,
 }: WinCardModalProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [aiImage, setAiImage] = useState<string | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [fallbackNote, setFallbackNote] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
 
-  const drawFallbackCanvas = useCallback(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+  useEffect(() => {
+    let cancelled = false;
 
-    const W = 1280;
-    const H = 720;
-    canvas.width = W;
-    canvas.height = H;
+    const renderCard = async () => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
 
-    ctx.fillStyle = "#1a0610";
-    ctx.fillRect(0, 0, W, H);
+      if (document.fonts?.ready) {
+        try {
+          await document.fonts.ready;
+        } catch {}
+      }
 
-    const glow = ctx.createRadialGradient(340, 160, 40, 340, 280, 650);
-    glow.addColorStop(0, "rgba(232, 59, 127, 0.34)");
-    glow.addColorStop(1, "rgba(26, 6, 16, 0)");
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, W, H);
+      const W = 1280;
+      const H = 720;
+      canvas.width = W;
+      canvas.height = H;
 
-    ctx.strokeStyle = "#7a3154";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.roundRect(28, 28, W - 56, H - 56, 28);
-    ctx.stroke();
+      const drawTextOverlay = () => {
+        const cx = 325;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
 
-    ctx.fillStyle = "#ff6aa6";
-    ctx.font = "700 24px system-ui, -apple-system, sans-serif";
-    ctx.fillText("VELVET VAULT · ZAMA FHEVM", 84, 120);
+        // Brand header
+        ctx.save();
+        ctx.shadowColor = "rgba(232, 59, 127, 0.7)";
+        ctx.shadowBlur = 18;
+        ctx.fillStyle = "#fff2f7";
+        ctx.font = '800 40px "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.fillText("VELVET VAULT", cx, 148);
+        ctx.restore();
 
-    ctx.fillStyle = "#c99bb1";
-    ctx.font = "600 26px system-ui, -apple-system, sans-serif";
-    ctx.fillText(`VAULT CLEARED · ${tier.toUpperCase()}${gameId ? ` · #${gameId}` : ""}`, 84, 182);
+        // Pill badge
+        const badgeText = `VAULT CLEARED · ${tier.toUpperCase()}${gameId ? ` · #${gameId}` : ""}`;
+        ctx.font = '700 21px "Plus Jakarta Sans", system-ui, sans-serif';
+        const pillW = Math.min(480, Math.max(300, ctx.measureText(badgeText).width + 52));
+        const pillH = 48;
+        const pillX = cx - pillW / 2;
+        const pillY = 212;
 
-    ctx.fillStyle = "#22c55e";
-    ctx.font = "800 144px system-ui, -apple-system, sans-serif";
-    ctx.fillText(mult, 80, 355);
-
-    ctx.fillStyle = "#4ade80";
-    ctx.font = "700 50px ui-monospace, monospace";
-    ctx.fillText(`+${payout} ETH`, 84, 440);
-
-    ctx.fillStyle = "#fff2f7";
-    ctx.font = "700 28px ui-monospace, monospace";
-    ctx.fillText("velvet-vault.fun", 84, 610);
-
-    const gridSize = 420;
-    const cellGap = 12;
-    const cellSize = (gridSize - cellGap * 4) / 5;
-    const startX = W - gridSize - 90;
-    const startY = (H - gridSize) / 2;
-
-    for (let i = 0; i < 25; i++) {
-      const col = i % 5;
-      const row = Math.floor(i / 5);
-      const x = startX + col * (cellSize + cellGap);
-      const y = startY + row * (cellSize + cellGap);
-
-      const isSafe = (safeMask & (1 << i)) !== 0;
-      const isTrap = trapMask !== null && (trapMask & (1 << i)) !== 0;
-
-      ctx.beginPath();
-      ctx.roundRect(x, y, cellSize, cellSize, 14);
-      if (isSafe) {
-        ctx.fillStyle = "#16a34a";
-        ctx.fill();
-        ctx.strokeStyle = "#4ade80";
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
-      } else if (isTrap) {
-        ctx.fillStyle = "rgba(255, 71, 105, 0.25)";
-        ctx.fill();
-        ctx.strokeStyle = "#ff4769";
+        ctx.save();
+        ctx.fillStyle = "rgba(34, 11, 23, 0.78)";
+        ctx.strokeStyle = "rgba(232, 59, 127, 0.55)";
         ctx.lineWidth = 2;
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = "#311122";
+        ctx.beginPath();
+        ctx.roundRect(pillX, pillY, pillW, pillH, 12);
         ctx.fill();
-        ctx.strokeStyle = "#522038";
-        ctx.lineWidth = 1.5;
         ctx.stroke();
-      }
-    }
-  }, [mult, payout, tier, safeMask, trapMask, gameId]);
 
-  const generateAiCard = useCallback(async () => {
-    setLoading(true);
-    setFallbackNote(null);
-    try {
-      const res = await fetch("/api/win-card", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mult, payout, tier, gameId }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.image) {
-        throw new Error(data?.error || "AI card unavailable");
-      }
-      setAiImage(data.image);
-    } catch (err: any) {
-      setAiImage(null);
-      setFallbackNote(err?.message || "Showing instant fallback card.");
-    } finally {
-      setLoading(false);
-    }
+        ctx.shadowColor = "rgba(255, 106, 166, 0.45)";
+        ctx.shadowBlur = 10;
+        ctx.fillStyle = "#f9a8d4";
+        ctx.fillText(badgeText, cx, pillY + pillH / 2 + 1);
+        ctx.restore();
+
+        // Giant emerald multiplier
+        ctx.save();
+        const multSize = mult.length > 6 ? 104 : 132;
+        ctx.font = `800 ${multSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
+        ctx.shadowColor = "rgba(34, 197, 94, 0.65)";
+        ctx.shadowBlur = 32;
+        const grad = ctx.createLinearGradient(cx, 325, cx, 455);
+        grad.addColorStop(0, "#86efac");
+        grad.addColorStop(0.5, "#4ade80");
+        grad.addColorStop(1, "#22c55e");
+        ctx.fillStyle = grad;
+        ctx.fillText(mult, cx, 392);
+        ctx.restore();
+
+        // Payout line
+        ctx.save();
+        const cleanPayout = payout.replace(/^\+/, "");
+        ctx.font = '700 42px "IBM Plex Mono", ui-monospace, monospace';
+        ctx.shadowColor = "rgba(34, 197, 94, 0.45)";
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = "#4ade80";
+        ctx.fillText(`+${cleanPayout} ETH`, cx, 492);
+        ctx.restore();
+
+        // Footer URL
+        ctx.save();
+        ctx.font = '600 24px "IBM Plex Mono", ui-monospace, monospace';
+        ctx.fillStyle = "#c99bb1";
+        ctx.fillText("velvet-vault.fun", cx, 608);
+        ctx.restore();
+
+        if (!cancelled) setReady(true);
+      };
+
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        if (cancelled) return;
+        ctx.drawImage(img, 0, 0, W, H);
+        drawTextOverlay();
+      };
+      img.onerror = () => {
+        if (cancelled) return;
+        ctx.fillStyle = "#1a0610";
+        ctx.fillRect(0, 0, W, H);
+        drawTextOverlay();
+      };
+      img.src = "/pnl-template.jpg";
+    };
+
+    renderCard();
+    return () => {
+      cancelled = true;
+    };
   }, [mult, payout, tier, gameId]);
 
-  useEffect(() => {
-    generateAiCard();
-  }, [generateAiCard]);
-
-  useEffect(() => {
-    if (!loading && !aiImage) {
-      drawFallbackCanvas();
-    }
-  }, [loading, aiImage, drawFallbackCanvas]);
-
   const handleDownload = () => {
-    const link = document.createElement("a");
-    link.download = `velvet-vault-${mult.replace(".", "_")}.png`;
-    if (aiImage) {
-      link.href = aiImage;
-      link.click();
-      return;
-    }
     const canvas = canvasRef.current;
     if (!canvas) return;
+    const link = document.createElement("a");
+    link.download = `velvet-vault-${mult.replace(".", "_")}.png`;
     link.href = canvas.toDataURL("image/png");
     link.click();
   };
 
   const handleShareX = () => {
-    const text = `Just cleared a ${tier} vault at ${mult} (+${payout} ETH) on Velvet Vault — confidential 5x5 onchain mines powered by @zama FHEVM.\n\nPlay live: https://www.velvet-vault.fun/`;
+    const text = `Just cleared a ${tier} vault at ${mult} (+${payout.replace(/^\+/, "")} ETH) on Velvet Vault — confidential 5x5 onchain mines powered by @zama FHEVM.\n\nPlay live: https://www.velvet-vault.fun/`;
     window.open(
       `https://x.com/intent/tweet?text=${encodeURIComponent(text)}`,
       "_blank",
@@ -178,55 +165,25 @@ export default function WinCardModal({
           </button>
         </div>
 
-        <div
+        <canvas
+          ref={canvasRef}
           style={{
-            position: "relative",
             width: "100%",
+            height: "auto",
             aspectRatio: "16 / 9",
             borderRadius: "12px",
             border: "1px solid var(--line)",
-            overflow: "hidden",
-            marginBottom: "0.75rem",
+            marginBottom: "0.9rem",
+            display: "block",
             background: "var(--panel-alt)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
           }}
-        >
-          {loading ? (
-            <div style={{ textAlign: "center", padding: "1.25rem" }}>
-              <div style={{ fontWeight: 700, fontSize: "0.95rem", color: "var(--text)" }}>
-                Generating PnL Card…
-              </div>
-              <div style={{ fontSize: "0.78rem", color: "var(--muted)", marginTop: "0.35rem" }}>
-                Rendering {mult} · +{payout} ETH with Gemini
-              </div>
-            </div>
-          ) : aiImage ? (
-            <img
-              src={aiImage}
-              alt={`Velvet Vault ${mult} Win Card`}
-              style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
-            />
-          ) : (
-            <canvas
-              ref={canvasRef}
-              style={{ width: "100%", height: "100%", display: "block" }}
-            />
-          )}
-        </div>
+        />
 
-        {fallbackNote && (
-          <div style={{ fontSize: "0.74rem", color: "var(--muted)", marginBottom: "0.65rem" }}>
-            {fallbackNote}
-          </div>
-        )}
-
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: "0.55rem" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.65rem" }}>
           <button
             type="button"
             className="btn-primary"
-            disabled={loading}
+            disabled={!ready}
             onClick={handleDownload}
           >
             Download PNG
@@ -244,16 +201,6 @@ export default function WinCardModal({
             onClick={handleShareX}
           >
             Share on X
-          </button>
-          <button
-            type="button"
-            className="btn-pill"
-            disabled={loading}
-            title="Regenerate card"
-            onClick={generateAiCard}
-            style={{ padding: "0.75rem 0.9rem" }}
-          >
-            ↻
           </button>
         </div>
       </div>
